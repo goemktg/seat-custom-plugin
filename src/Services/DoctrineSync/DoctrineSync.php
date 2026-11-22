@@ -6,6 +6,7 @@ namespace Goemktg\Seat\SeatCustomPlugin\Services\DoctrineSync;
 
 use Goemktg\Seat\SeatCustomPlugin\Conformance\FitCompiler;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineFit;
+use Goemktg\Seat\SeatCustomPlugin\Models\StockEntry;
 use Goemktg\Seat\SeatCustomPlugin\Services\SdeTypes;
 use Goemktg\Seat\SeatCustomPlugin\Support\DoctrineSync\ImportInput;
 use Goemktg\Seat\SeatCustomPlugin\Support\DoctrineSync\SourceStatus;
@@ -22,7 +23,8 @@ use Illuminate\Support\Str;
  * Follows doctrines of the doctrine site for a corporation: previews what a
  * sync would do and applies it. Only a fit's doctrine, name, hull and EFT come
  * from upstream; required counts, bays, container and the stock ledger are
- * never touched, and nothing is ever deleted.
+ * never touched. Only a doctrine that left the site ends in deletions: it is no
+ * longer followed, and its fits without required counts or stock are deleted.
  */
 class DoctrineSync
 {
@@ -34,6 +36,11 @@ class DoctrineSync
     public const SETTING = 'custom-plugin.doctrine_sync_corporations';
 
     public const KEEP_DAYS = 90;
+
+    /** history kinds of a doctrine that left the site */
+    public const UNFOLLOWED = 'unfollowed';
+
+    public const DELETED = 'deleted';
 
     private const LOCK_SECONDS = 300;
 
@@ -102,9 +109,11 @@ class DoctrineSync
                 $doctrine = $this->fetch($slug);
             } catch (DoctrineSyncException $e) {
                 $this->recordFailure($corporationId, $slug, $userId, $e->getMessage());
-                if ($e->gone) {
-                    // the whole doctrine left the site: its fits are gone too, as when one fit leaves
-                    DB::transaction(fn () => $this->markGone($corporationId, $slug, $userId));
+                if ($e->gone && $this->unlisted($slug)) {
+                    $left = DB::transaction(fn () => $this->leave($corporationId, $slug, $userId));
+                    // a doctrine not followed (any more, or ever: an import asked for it) has nothing to leave
+                    throw $left === null ? $e : new DoctrineSyncException(sprintf('%s It is no longer followed. Deleted %d %s without required counts or stock, kept %d.',
+                        $e->getMessage(), $left['deleted'], $left['deleted'] === 1 ? 'fit' : 'fits', $left['kept']), gone: true);
                 }
                 throw $e;
             }
@@ -423,32 +432,77 @@ class DoctrineSync
             ['fit_name' => (string) $row->fit_name, 'doctrine' => (string) $row->doctrine], $fit, $doctrine->name);
     }
 
-    /** Marks every still-synced fit of a doctrine that left the site as gone, so it can be edited again. */
-    private function markGone(int $corporationId, string $slug, ?int $userId): void
+    /**
+     * Backs up a 404 before anything is deleted: the doctrine list loads, is not empty
+     * and lacks the doctrine. A wrong site address answering 404 to everything fails here.
+     */
+    private function unlisted(string $slug): bool
+    {
+        try {
+            $slugs = array_column($this->client->doctrines(), 'slug');
+        } catch (DoctrineSyncException) {
+            return false;
+        }
+
+        return $slugs !== [] && ! in_array($slug, $slugs, true);
+    }
+
+    /**
+     * A doctrine that left the site is no longer followed. Of its fits, those with a
+     * required count or stock entries stay, marked gone so they can be edited; the rest
+     * are deleted.
+     *
+     * Done once, when the 404 first comes: a doctrine no longer followed is left alone,
+     * so a gone fit emptied by a move afterwards waits for its user to delete it.
+     *
+     * @return ?array{kept: int, deleted: int}  null when the doctrine is not followed (or never was)
+     */
+    private function leave(int $corporationId, string $slug, ?int $userId): ?array
     {
         $source = DB::table(self::SOURCES)->where('corporation_id', $corporationId)->where('slug', $slug)->lockForUpdate()->first();
-        if ($source === null) {
-            return;
-        }
-        $fits = DoctrineFit::where('corporation_id', $corporationId)->where('source_id', $source->id)
-            ->whereNull('sync_state')->lockForUpdate()->get(['id', 'fit_name', 'ship_type_id']);
-        if ($fits->isEmpty()) {
-            return;
+        if ($source === null || ! (bool) $source->following) {
+            return null;
         }
         $now = now();
-        DoctrineFit::whereIn('id', $fits->pluck('id'))
-            ->update(['sync_state' => 'missing', 'source_missing_at' => $now, 'updated_by' => $userId]);
+        DB::table(self::SOURCES)->where('id', $source->id)->update(['following' => false, 'updated_at' => $now]);
+
+        // locked first, so a count or stock entry saved meanwhile is seen before the fit is judged
+        $fits = DoctrineFit::where('corporation_id', $corporationId)->where('source_id', $source->id)
+            ->orderBy('id')->lockForUpdate()->get(['id', 'fit_name', 'ship_type_id', 'sync_state']);
+        $ids = $fits->pluck('id');
+        $used = DB::table(DoctrineFit::TARGETS_TABLE)->whereIn('fit_id', $ids)->where('target', '>', 0)->pluck('fit_id')
+            ->merge(DB::table((new StockEntry())->getTable())->whereIn('fit_id', $ids)->pluck('fit_id'))
+            ->map(static fn ($id): int => (int) $id)->flip();
+        [$keep, $drop] = $fits->partition(static fn ($fit): bool => $used->has((int) $fit->id));
+        $newlyGone = $keep->whereNull('sync_state');
+
+        if ($newlyGone->isNotEmpty()) {
+            DoctrineFit::whereIn('id', $newlyGone->pluck('id'))
+                ->update(['sync_state' => 'missing', 'source_missing_at' => $now, 'updated_by' => $userId]);
+        }
+        if ($drop->isNotEmpty()) {
+            // their required-count rows (all 0) go with them; history keeps its labels
+            DoctrineFit::whereIn('id', $drop->pluck('id'))->delete();
+        }
 
         $hulls = DB::table('invTypes')->whereIn('typeID', $fits->pluck('ship_type_id'))->pluck('typeName', 'typeID');
-        $runId = (string) Str::ulid();
-        $userName = $userId === null ? null : DB::table('users')->where('id', $userId)->value('name');
-        DB::table(self::EVENTS)->insert($fits->map(static fn ($fit) => [
-            'run_id' => $runId, 'corporation_id' => $corporationId, 'source_id' => $source->id, 'fit_id' => $fit->id,
-            'kind' => SyncAction::MISSING, 'doctrine_label' => mb_substr((string) $source->name, 0, 100),
-            'fit_label' => mb_substr(sprintf('%s (%s)', $fit->fit_name, $hulls[$fit->ship_type_id] ?? $fit->ship_type_id), 0, 255),
-            'detail' => 'The doctrine is no longer on the doctrine site.',
-            'created_by' => $userId, 'created_by_name' => $userName, 'created_at' => $now,
-        ])->all());
+        $row = [
+            'run_id' => (string) Str::ulid(), 'corporation_id' => $corporationId, 'source_id' => $source->id,
+            'doctrine_label' => mb_substr((string) $source->name, 0, 100),
+            'created_by' => $userId, 'created_by_name' => $userId === null ? null : DB::table('users')->where('id', $userId)->value('name'),
+            'created_at' => $now,
+        ];
+        $label = static fn ($fit): string => mb_substr(sprintf('%s (%s)', $fit->fit_name, $hulls[$fit->ship_type_id] ?? $fit->ship_type_id), 0, 255);
+        DB::table(self::EVENTS)->insert([
+            $row + ['fit_id' => null, 'kind' => self::UNFOLLOWED, 'fit_label' => null,
+                'detail' => 'The doctrine is no longer on the doctrine site, so it is no longer followed.'],
+            ...$newlyGone->map(static fn ($fit) => $row + ['fit_id' => $fit->id, 'kind' => SyncAction::MISSING, 'fit_label' => $label($fit),
+                'detail' => 'The doctrine is no longer on the doctrine site. Kept: it has required counts or stock.'])->all(),
+            ...$drop->map(static fn ($fit) => $row + ['fit_id' => null, 'kind' => self::DELETED, 'fit_label' => $label($fit),
+                'detail' => 'The doctrine is no longer on the doctrine site, and the fit had no required counts or stock.'])->all(),
+        ]);
+
+        return ['kept' => $keep->count(), 'deleted' => $drop->count()];
     }
 
     private function recordFailure(int $corporationId, string $slug, ?int $userId, string $message): void
