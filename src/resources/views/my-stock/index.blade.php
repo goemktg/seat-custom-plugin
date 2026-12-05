@@ -30,7 +30,7 @@
       <span class="small mb-2 mr-3" title="{{ $characters['syncedAt'] }}">Assets synced {{ \Illuminate\Support\Carbon::parse($characters['syncedAt'])->diffForHumans() }}</span>
     @endif
     @if($characters['counted'] > 0 && $characters['withAssets'] < $characters['counted'])
-      <span class="small text-warning mb-2 mr-3">{{ $characters['counted'] - $characters['withAssets'] }} of them {{ $characters['counted'] - $characters['withAssets'] === 1 ? 'has' : 'have' }} no synced assets in SeAT.</span>
+      <span class="badge badge-warning mb-2 mr-3">{{ $characters['counted'] - $characters['withAssets'] }} of them {{ $characters['counted'] - $characters['withAssets'] === 1 ? 'has' : 'have' }} no synced assets in SeAT.</span>
     @endif
     <form method="post" action="{{ route('custom-plugin.my-stock.refresh') }}" class="ml-auto mb-2" data-cp-busy="Reading…">
       @csrf
@@ -323,7 +323,7 @@
               @error('division')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
               <small class="form-text text-muted">What sits there, containers included, is taken off what you still have to get. Needs SeAT's corporation asset permission. Optional.</small>
               @if($corpHangar['configured'] && ! $corpHangar['allowed'])
-                <div class="small text-warning mt-1">You no longer have the asset permission for {{ $corpHangar['label'] }}; it is left out until you do.</div>
+                <div class="small text-danger mt-1">You no longer have the asset permission for {{ $corpHangar['label'] }}; it is left out until you do.</div>
               @endif
             </div>
           </div>
