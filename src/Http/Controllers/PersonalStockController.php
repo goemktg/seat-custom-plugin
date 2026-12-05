@@ -187,6 +187,11 @@ class PersonalStockController extends Controller
         if (($data['hangar'] ?? '') !== '') {
             // only a corporation and office the user may read assets of right now
             $choice = collect($service->hangarChoices())->firstWhere('value', $data['hangar']);
+            // the saved choice stays when access was lost meanwhile, so saving other settings does not erase it
+            $stored = PersonalStockSettings::for($userId);
+            if ($choice === null && $stored['corporationId'] !== null && $data['hangar'] === $stored['corporationId'] . ':' . $stored['locationId']) {
+                $choice = ['corporationId' => $stored['corporationId'], 'locationId' => $stored['locationId']];
+            }
             if ($choice === null) {
                 throw ValidationException::withMessages(['hangar' => 'Choose a corporation hangar from the list. You need SeAT\'s asset permission for the corporation.']);
             }

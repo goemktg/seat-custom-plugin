@@ -38,7 +38,28 @@ class PersonalAssets
             Cache::forget($key);
         }
 
-        return Cache::remember($key, now()->addSeconds(self::CACHE_SECONDS), fn (): array => $this->load($characterIds));
+        $cached = Cache::get($key);
+        if ($cached !== null) {
+            return $cached;
+        }
+        // one scan at a time per account: a double click or a second tab waits for it and reads its result
+        $lock = Cache::lock($key . ':lock', 120);
+        try {
+            $lock->block(20);
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            return $this->load($characterIds);
+        }
+        try {
+            $cached = Cache::get($key);
+            if ($cached === null) {
+                $cached = $this->load($characterIds);
+                Cache::put($key, $cached, now()->addSeconds(self::CACHE_SECONDS));
+            }
+
+            return $cached;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**

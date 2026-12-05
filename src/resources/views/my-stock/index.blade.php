@@ -27,7 +27,7 @@
       @endif
     </p>
     @if($characters['syncedAt'] !== null)
-      <span class="small mb-2 mr-3" title="{{ $characters['syncedAt'] }}">Assets synced {{ \Illuminate\Support\Carbon::parse($characters['syncedAt'])->diffForHumans() }}</span>
+      <span class="small mb-2 mr-3" title="{{ $characters['syncedAt'] }}">Assets last changed {{ \Illuminate\Support\Carbon::parse($characters['syncedAt'])->diffForHumans() }}</span>
     @endif
     @if($characters['counted'] > 0 && $characters['withAssets'] < $characters['counted'])
       <span class="badge badge-warning mb-2 mr-3">{{ $characters['counted'] - $characters['withAssets'] }} of them {{ $characters['counted'] - $characters['withAssets'] === 1 ? 'has' : 'have' }} no synced assets in SeAT.</span>
@@ -311,7 +311,7 @@
                   <option value="{{ $choice['value'] }}" @selected(old('hangar', $hangarValue) === $choice['value'])>{{ $choice['label'] }}</option>
                 @endforeach
                 @if($settings['corporationId'] !== null && ! collect($hangarChoices)->contains('value', $hangarValue))
-                  <option value="{{ $hangarValue }}" selected disabled>{{ $corpHangar['label'] }} (no access)</option>
+                  <option value="{{ $hangarValue }}" selected>{{ $corpHangar['label'] }} (no access now)</option>
                 @endif
               </select>
               @error('hangar')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror

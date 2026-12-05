@@ -98,7 +98,7 @@ class Locations
      */
     public function systemByName(string $name): ?array
     {
-        $row = DB::table('mapSolarSystems')->where('solarSystemName', trim($name))->first(['solarSystemID', 'solarSystemName']);
+        $row = DB::table('mapSolarSystems')->whereRaw('LOWER(`solarSystemName`) = ?', [mb_strtolower(trim($name))])->first(['solarSystemID', 'solarSystemName']);
 
         return $row === null ? null : ['id' => (int) $row->solarSystemID, 'name' => (string) $row->solarSystemName];
     }

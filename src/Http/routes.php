@@ -70,8 +70,9 @@ Route::group([
             Route::get('/', 'PersonalStockController@index')->name('custom-plugin.my-stock.index');
             Route::get('/fits/create', 'PersonalStockController@create')->name('custom-plugin.my-stock.create');
             Route::get('/fits/{fit}/edit', 'PersonalStockController@edit')->whereNumber('fit')->name('custom-plugin.my-stock.edit');
+            // a refresh rescans every asset of the account, so it has a tighter limit
+            Route::post('/refresh', 'PersonalStockController@refresh')->middleware('throttle:3,1')->name('custom-plugin.my-stock.refresh');
             Route::group(['middleware' => 'throttle:60,1'], function (): void {
-                Route::post('/refresh', 'PersonalStockController@refresh')->name('custom-plugin.my-stock.refresh');
                 Route::post('/fits', 'PersonalStockController@store')->name('custom-plugin.my-stock.store');
                 Route::post('/fits/corporation', 'PersonalStockController@storeCorporationFit')->name('custom-plugin.my-stock.store-corporation');
                 Route::put('/fits/{fit}', 'PersonalStockController@update')->whereNumber('fit')->name('custom-plugin.my-stock.update');
