@@ -85,6 +85,42 @@ final class ShipTreeBuilderTest extends TestCase
         $this->assertSame([40556 => 9], $ship->bays['FighterBay']);
     }
 
+    public function testSpareSubsystemsInTheSubsystemBayCountAsCarried(): void
+    {
+        [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
+            self::row(1, 29986, self::OFFICE, 'CorpSAG1'),
+            self::row(40, 45586, 1, 'SubSystemSlot0'),
+            self::row(41, 45586, 1, 'SubSystemBay', false, 2),
+        ]);
+
+        $this->assertSame([45586 => 3], $ship->cargo);
+        $this->assertSame([], $ship->container);
+    }
+
+    public function testFightersInLaunchTubesCountAsFighterBayAndCarried(): void
+    {
+        [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
+            self::row(1, 23757, self::OFFICE, 'CorpSAG1'),
+            self::row(40, 40556, 1, 'FighterBay', false, 9),
+            self::row(41, 40556, 1, 'FighterTube0', false, 9),
+            self::row(42, 40556, 1, 'FighterTube4', false, 6),
+        ]);
+
+        $this->assertSame([40556 => 24], $ship->cargo);
+        $this->assertSame([40556 => 24], $ship->bays['FighterBay']);
+    }
+
+    public function testFrigateEscapeBayStaysUncounted(): void
+    {
+        [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
+            self::row(1, 28659, self::OFFICE, 'CorpSAG1'),
+            self::row(40, 587, 1, 'FrigateEscapeBay'),
+        ]);
+
+        $this->assertSame([], $ship->cargo);
+        $this->assertSame([], $ship->bays);
+    }
+
     public function testHandlesSeveralOfficesAtOneLocation(): void
     {
         $ships = ShipTreeBuilder::fromOfficeAssets([self::OFFICE, 9001], [
