@@ -29,7 +29,8 @@ final class ShipTreeBuilder
         'DroneBay' => 'DroneBay',
         // spare T3 subsystems ride in their own bay; they are carried like cargo
         'SubSystemBay' => 'Cargo',
-        // fighters loaded into launch tubes are still the ship's fighters
+        // fighters loaded into launch tubes are still the ship's fighters; assets list each tube as
+        // one item without the squadron size, so a tube adds one
         'FighterTube0' => 'FighterBay',
         'FighterTube1' => 'FighterBay',
         'FighterTube2' => 'FighterBay',

@@ -97,17 +97,18 @@ final class ShipTreeBuilderTest extends TestCase
         $this->assertSame([], $ship->container);
     }
 
-    public function testFightersInLaunchTubesCountAsFighterBayAndCarried(): void
+    public function testEachLoadedLaunchTubeAddsOneFighterAsAssetsReportIt(): void
     {
         [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
             self::row(1, 23757, self::OFFICE, 'CorpSAG1'),
             self::row(40, 40556, 1, 'FighterBay', false, 9),
-            self::row(41, 40556, 1, 'FighterTube0', false, 9),
-            self::row(42, 40556, 1, 'FighterTube4', false, 6),
+            // ESI lists a loaded tube as one singleton item; the squadron size is not given
+            self::row(41, 40556, 1, 'FighterTube0', true, 1),
+            self::row(42, 40556, 1, 'FighterTube4', true, 1),
         ]);
 
-        $this->assertSame([40556 => 24], $ship->cargo);
-        $this->assertSame([40556 => 24], $ship->bays['FighterBay']);
+        $this->assertSame([40556 => 11], $ship->cargo);
+        $this->assertSame([40556 => 11], $ship->bays['FighterBay']);
     }
 
     public function testFrigateEscapeBayStaysUncounted(): void
