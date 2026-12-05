@@ -56,7 +56,9 @@ function refuses(callable $do, ?int $driverCode = null): bool
     try {
         $do();
     } catch (\Illuminate\Database\QueryException $e) {
-        return $driverCode === null || (int) ($e->errorInfo[1] ?? 0) === $driverCode;
+        $code = (int) ($e->errorInfo[1] ?? 0);
+        // a CHECK refusal is 4025 on MariaDB and 3819 on MySQL
+        return $driverCode === null || $code === $driverCode || ($driverCode === 4025 && $code === 3819);
     }
 
     return false;
@@ -102,10 +104,10 @@ check('a stopped run is completed by running again', refuses(fn () => DB::table(
     ['user_id' => 1, 'corp_fit_id' => null, 'doctrine' => '', 'fit_name' => 'x', 'ship_type_id' => 1, 'eft' => 'e', 'target' => 10001]), 4025));
 
 $checks = DB::table('information_schema.table_constraints')->whereRaw('constraint_schema = DATABASE()')->where('constraint_type', 'CHECK')
-    ->where('table_name', 'like', 'custom_plugin_personal%')->where('constraint_name', 'like', 'cp\\_%')->pluck('constraint_name')->all();
+    ->where('table_name', 'like', 'custom_plugin_personal%')->where('constraint_name', 'like', 'cp\\_%')->selectRaw('constraint_name AS cname')->pluck('cname')->all();
 sort($checks);
 check('the three named CHECK rules exist', $checks === ['cp_personal_fits_shape_check', 'cp_personal_fits_target_check', 'cp_personal_settings_hangar_check']);
-$engines = DB::table('information_schema.tables')->whereRaw('table_schema = DATABASE()')->where('table_name', 'like', 'custom_plugin_personal%')->pluck('table_collation', 'table_name')->all();
+$engines = DB::table('information_schema.tables')->whereRaw('table_schema = DATABASE()')->where('table_name', 'like', 'custom_plugin_personal%')->selectRaw('table_name AS tname, table_collation AS tcoll')->pluck('tcoll', 'tname')->all();
 check('all three use utf8mb4_unicode_ci', count($engines) === 3 && count(array_unique($engines)) === 1 && str_starts_with((string) reset($engines), 'utf8mb4_unicode_ci'));
 
 DB::table('users')->insert([['id' => 1, 'name' => 'a'], ['id' => 2, 'name' => 'b']]);
@@ -158,7 +160,6 @@ check('settings read back', \Goemktg\Seat\SeatCustomPlugin\Models\PersonalStockS
 
 // a corporation fit moved to another: the lines follow
 $fits()->insert($link(1, $fit2Id, 5));   // user 1 already has the target fit
-$fits()->where('user_id', 2)->where('corp_fit_id', $fitId)->update(['corp_fit_id' => $fitId]);
 $r = PersonalFit::followMove($fitId, $fit2Id);
 check('followMove moves user 2 and drops user 1 (who has both)', $r === ['moved' => 1, 'dropped' => 1]);
 check('user 2 now points at the new fit with the same target', (int) $fits()->where('user_id', 2)->where('corp_fit_id', $fit2Id)->value('target') === 9);

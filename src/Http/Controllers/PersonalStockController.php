@@ -45,7 +45,7 @@ class PersonalStockController extends Controller
         $userId = (int) $request->user()->id;
         $assets->forget($userId, $service->characters($userId)['active']);
         $settings = PersonalStockSettings::for($userId);
-        if ($settings['corporationId'] !== null) {
+        if ($settings['corporationId'] !== null && $service->mayReadAssets($settings['corporationId'])) {
             $assets->corporationHangar($settings['corporationId'], $settings['locationId'], $settings['division'], true);
         }
 

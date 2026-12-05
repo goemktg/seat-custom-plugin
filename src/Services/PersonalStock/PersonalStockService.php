@@ -286,12 +286,12 @@ class PersonalStockService
             return ['configured' => false, 'allowed' => false, 'label' => null, 'stock' => []];
         }
         $corporation = CorporationInfo::find($settings['corporationId']);
-        $label = sprintf('%s · %s · division %d', $corporation?->name ?? ('Corporation #' . $settings['corporationId']),
-            $this->locations->names([$settings['locationId']])[$settings['locationId']] ?? ('Location #' . $settings['locationId']), $settings['division']);
-        // the permission is read now; the cached stock is never handed out without it
+        // the permission is read now; the cached stock is never handed out without it, and the office name is not shown without it
         if ($corporation === null || ! Gate::allows(self::ASSET_ABILITY, $corporation)) {
-            return ['configured' => true, 'allowed' => false, 'label' => $label, 'stock' => []];
+            return ['configured' => true, 'allowed' => false, 'label' => $corporation?->name ?? ('Corporation #' . $settings['corporationId']), 'stock' => []];
         }
+        $label = sprintf('%s · %s · division %d', $corporation->name,
+            $this->locations->names([$settings['locationId']])[$settings['locationId']] ?? ('Location #' . $settings['locationId']), $settings['division']);
 
         return ['configured' => true, 'allowed' => true, 'label' => $label,
             'stock' => $this->assets->corporationHangar($settings['corporationId'], $settings['locationId'], $settings['division'], $fresh)];

@@ -66,10 +66,15 @@ class PersonalFit extends Model
         if ($from === $to) {
             return ['moved' => 0, 'dropped' => 0];
         }
-        $users = DB::table(self::TABLE)->where('corp_fit_id', $to)->pluck('user_id')->all();
-        $dropped = $users === [] ? 0 : DB::table(self::TABLE)->where('corp_fit_id', $from)->whereIn('user_id', $users)->delete();
-        $moved = DB::table(self::TABLE)->where('corp_fit_id', $from)->update(['corp_fit_id' => $to, 'updated_at' => now()]);
+        return DB::transaction(static function () use ($from, $to): array {
+            // one statement: a user who has both lines keeps the one for the target fit
+            $dropped = DB::table(self::TABLE . ' as p')
+                ->join(self::TABLE . ' as q', static fn ($join) => $join->on('q.user_id', '=', 'p.user_id')->where('q.corp_fit_id', '=', $to))
+                ->where('p.corp_fit_id', $from)
+                ->delete();
+            $moved = DB::table(self::TABLE)->where('corp_fit_id', $from)->update(['corp_fit_id' => $to, 'updated_at' => now()]);
 
-        return ['moved' => $moved, 'dropped' => $dropped];
+            return ['moved' => $moved, 'dropped' => $dropped];
+        });
     }
 }
