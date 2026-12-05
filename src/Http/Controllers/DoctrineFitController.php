@@ -4,6 +4,7 @@ namespace Goemktg\Seat\SeatCustomPlugin\Http\Controllers;
 
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineStaging;
+use Goemktg\Seat\SeatCustomPlugin\Models\PersonalFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\StockEntry;
 use Goemktg\Seat\SeatCustomPlugin\Services\CorporationAccess;
 use Goemktg\Seat\SeatCustomPlugin\Services\FitInput;
@@ -12,6 +13,7 @@ use Goemktg\Seat\SeatCustomPlugin\Services\Locations;
 use Goemktg\Seat\SeatCustomPlugin\Support\DoctrineSync\SourceStatus;
 use Goemktg\Seat\SeatCustomPlugin\Support\DuplicateFit;
 use Goemktg\Seat\SeatCustomPlugin\Support\FitMove;
+use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\Notice;
 use Illuminate\Support\Carbon;
 use Goemktg\Seat\SeatCustomPlugin\Support\LastCorporation;
 use Illuminate\Database\QueryException;
@@ -109,7 +111,7 @@ class DoctrineFitController extends Controller
      * What the Move window needs: fits that can be moved from (gone from the doctrine
      * site, with counts or stock), every fit as a choice, and counts per staging.
      *
-     * @return array{from: array<int, array{name: string, label: string, ship: int, targets: array<int, int>, entries: array<int, int>}>, fits: list<array{id: int, name: string, label: string, ship: int, targets: array<int, int>}>, stagings: array<int, string>}
+     * @return array{from: array<int, array{name: string, label: string, ship: int, targets: array<int, int>, entries: array<int, int>, personal: int}>, fits: list<array{id: int, name: string, label: string, ship: int, targets: array<int, int>}>, stagings: array<int, string>}
      */
     private function moveData($fits, $targets, $stagings, $hulls): array
     {
@@ -120,12 +122,16 @@ class DoctrineFitController extends Controller
         $entries = $gone->isEmpty() ? collect() : DB::table((new StockEntry())->getTable())
             ->whereIn('fit_id', $gone->pluck('id'))->groupBy('fit_id', 'staging_id')
             ->select('fit_id', 'staging_id', DB::raw('COUNT(*) AS entries'))->get()->groupBy('fit_id');
+        // lines users keep for these fits move with them
+        $personal = $gone->isEmpty() ? [] : DB::table(PersonalFit::TABLE)->whereIn('corp_fit_id', $gone->pluck('id'))
+            ->groupBy('corp_fit_id')->selectRaw('corp_fit_id, COUNT(*) AS line_count')->pluck('line_count', 'corp_fit_id')->all();
         $from = [];
         foreach ($gone as $f) {
             $byStaging = $entries->get($f->id, collect())->mapWithKeys(static fn ($e) => [(int) $e->staging_id => (int) $e->entries])->all();
             $required = $counts($f);
-            if ($required !== [] || $byStaging !== []) {
-                $from[(int) $f->id] = ['name' => (string) $f->fit_name, 'label' => $label($f), 'ship' => (int) $f->ship_type_id, 'targets' => $required, 'entries' => $byStaging];
+            $lines = (int) ($personal[$f->id] ?? 0);
+            if ($required !== [] || $byStaging !== [] || $lines > 0) {
+                $from[(int) $f->id] = ['name' => (string) $f->fit_name, 'label' => $label($f), 'ship' => (int) $f->ship_type_id, 'targets' => $required, 'entries' => $byStaging, 'personal' => $lines];
             }
         }
 
@@ -183,7 +189,10 @@ class DoctrineFitController extends Controller
             }
             DB::table(DoctrineFit::TARGETS_TABLE)->where('fit_id', $fit)->delete();
             $entries = DB::table((new StockEntry())->getTable())->where('fit_id', $fit)->update(['fit_id' => $to]);
-            $summary = FitMove::summary((string) $from->fit_name, (string) $into->fit_name, count($moving), $entries);
+            // lines users keep for the fit follow it, with their own targets
+            $personal = PersonalFit::followMove($fit, $to);
+            $summary = FitMove::summary((string) $from->fit_name, (string) $into->fit_name, count($moving), $entries)
+                . Notice::moveSummary($personal['moved'], $personal['dropped']);
 
             // the ledger's records were moved, not rewritten: the history says who moved them and when
             DB::table(DoctrineSync::EVENTS)->insert([
@@ -254,10 +263,12 @@ class DoctrineFitController extends Controller
             // the next sync would only add it again
             return back()->withErrors(['fit' => sprintf('"%s" comes from the doctrine site. Remove it there; once it is gone from the site you can delete it here.', $model->fit_name)]);
         }
+        // the database deletes the personal lines pointing at this fit with it; say so afterwards
+        $personal = PersonalFit::pointingAt((int) $model->id);
         $model->delete();
 
         return redirect()->route('custom-plugin.fits.index', $corporation->corporation_id)
-            ->with('success', sprintf('Deleted fit "%s".', $model->fit_name));
+            ->with('success', sprintf('Deleted fit "%s".', $model->fit_name) . Notice::deleteWarning($personal['lines'], $personal['users']));
     }
 
     public function storeStaging(Request $request, CorporationInfo $corporation, Locations $locations)
@@ -311,6 +322,8 @@ class DoctrineFitController extends Controller
             'targets' => $fit?->targets() ?? [],
             'bayFields' => FitInput::BAY_FIELDS,
             'locked' => $fit !== null && $fit->siteLocked(),
+            // shown in the delete confirmation: personal lines of users go with the fit
+            'personalWarning' => $fit === null ? '' : (static fn (array $n): string => Notice::deleteWarning($n['lines'], $n['users']))(PersonalFit::pointingAt((int) $fit->id)),
             'source' => $fit?->source_id === null ? null
                 : DB::table(DoctrineSync::SOURCES)->where('id', $fit->source_id)->first(['name', 'upstream_version']),
         ]);

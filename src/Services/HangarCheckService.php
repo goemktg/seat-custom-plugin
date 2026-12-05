@@ -51,25 +51,7 @@ class HangarCheckService
         [$rows, $syncedAt] = $this->assetRows($staging->corporation_id, $officeIds);
         $ships = ShipTreeBuilder::fromOfficeAssets($officeIds, $rows);
 
-        // only what sits in or on the ships, plus the fits, needs names and equivalence
-        $typeIds = [];
-        foreach ($ships as $ship) {
-            $typeIds[] = $ship->typeId;
-            foreach ($ship->slots as $types) {
-                array_push($typeIds, ...array_keys($types));
-            }
-            array_push($typeIds, ...array_keys($ship->cargo), ...array_keys($ship->container));
-            foreach ($ship->bays as $types) {
-                array_push($typeIds, ...array_keys($types));
-            }
-        }
-        foreach ($compiled as $fit) {
-            foreach ($fit->slots as $types) {
-                array_push($typeIds, ...array_keys($types));
-            }
-            array_push($typeIds, ...array_keys($fit->cargo), ...array_keys($fit->container));
-        }
-        $typeIds = array_values(array_unique(array_map('intval', $typeIds)));
+        $typeIds = self::typeIdsOf($ships, $compiled);
 
         $hulls = $this->sde->shipTypeIds(array_map(static fn ($s) => $s->typeId, $ships));
         $report = HangarReport::build(
@@ -90,21 +72,55 @@ class HangarCheckService
     }
 
     /**
+     * The type ids a comparison may meet: only what sits in or on the ships, plus the fits,
+     * needs names and equivalence.
+     *
+     * @param  list<\Goemktg\Seat\SeatCustomPlugin\Conformance\ShipSnapshot>  $ships
+     * @param  list<CompiledFit>  $compiled
+     * @return list<int>
+     */
+    public static function typeIdsOf(array $ships, array $compiled): array
+    {
+        $typeIds = [];
+        foreach ($ships as $ship) {
+            $typeIds[] = $ship->typeId;
+            foreach ($ship->slots as $types) {
+                array_push($typeIds, ...array_keys($types));
+            }
+            array_push($typeIds, ...array_keys($ship->cargo), ...array_keys($ship->container));
+            foreach ($ship->bays as $types) {
+                array_push($typeIds, ...array_keys($types));
+            }
+        }
+        foreach ($compiled as $fit) {
+            foreach ($fit->slots as $types) {
+                array_push($typeIds, ...array_keys($types));
+            }
+            array_push($typeIds, ...array_keys($fit->cargo), ...array_keys($fit->container));
+        }
+
+        return array_values(array_unique(array_map('intval', $typeIds)));
+    }
+
+    /**
      * Compiled fits are cached per fit version: editing a fit changes
      * updated_at and so the key.
+     *
+     * $scope keeps another kind of fit line (a user's own, with ids from another table) out of the
+     * corporation fits' cache keys.
      *
      * @param  Collection<int, DoctrineFit>  $fits
      * @return list<CompiledFit>
      */
-    public function compileAll(Collection $fits): array
+    public function compileAll(Collection $fits, string $scope = 'doctrine-fit'): array
     {
         $out = [];
         foreach ($fits->values() as $order => $fit) {
             // content hash, not updated_at: two saves in one second must not share a key;
             // the format version retires entries cached by older plugin releases
             $key = sprintf(
-                'custom-plugin:doctrine-fit:v%d:%d:%d:%s',
-                self::COMPILED_FORMAT, $fit->id, $order,
+                'custom-plugin:%s:v%d:%d:%d:%s',
+                $scope, self::COMPILED_FORMAT, $fit->id, $order,
                 sha1(json_encode([$fit->doctrine, $fit->fit_name, $fit->ship_type_id, $fit->eft, $fit->bays, $fit->container], JSON_THROW_ON_ERROR)),
             );
             $out[] = Cache::remember($key, now()->addDay(), fn () => FitCompiler::compile(

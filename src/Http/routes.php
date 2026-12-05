@@ -64,6 +64,25 @@ Route::group([
             ->name('custom-plugin.hangar.show')
             ->middleware('can:corporation.doctrine_hangar_view,corporation');
 
+        // My Stock: the signed-in user's own characters and fit lines. No corporation in the URL:
+        // every query is limited to the session's user, and corporation data is checked inside the pages.
+        Route::group(['prefix' => '/my-stock'], function (): void {
+            Route::get('/', 'PersonalStockController@index')->name('custom-plugin.my-stock.index');
+            Route::get('/fits/create', 'PersonalStockController@create')->name('custom-plugin.my-stock.create');
+            Route::get('/fits/{fit}/edit', 'PersonalStockController@edit')->whereNumber('fit')->name('custom-plugin.my-stock.edit');
+            Route::group(['middleware' => 'throttle:60,1'], function (): void {
+                Route::post('/refresh', 'PersonalStockController@refresh')->name('custom-plugin.my-stock.refresh');
+                Route::post('/fits', 'PersonalStockController@store')->name('custom-plugin.my-stock.store');
+                Route::post('/fits/corporation', 'PersonalStockController@storeCorporationFit')->name('custom-plugin.my-stock.store-corporation');
+                Route::put('/fits/{fit}', 'PersonalStockController@update')->whereNumber('fit')->name('custom-plugin.my-stock.update');
+                Route::delete('/fits/{fit}', 'PersonalStockController@destroy')->whereNumber('fit')->name('custom-plugin.my-stock.destroy');
+                Route::post('/targets', 'PersonalStockController@updateTargets')->name('custom-plugin.my-stock.targets');
+                Route::post('/systems', 'PersonalStockController@storeSystem')->name('custom-plugin.my-stock.systems.store');
+                Route::delete('/systems/{system}', 'PersonalStockController@destroySystem')->whereNumber('system')->name('custom-plugin.my-stock.systems.destroy');
+                Route::post('/settings', 'PersonalStockController@updateSettings')->name('custom-plugin.my-stock.settings');
+            });
+        });
+
         // Doctrine fits and stagings
         Route::get('/doctrine-fits', 'DoctrineFitController@pick')
             ->name('custom-plugin.fits.pick');

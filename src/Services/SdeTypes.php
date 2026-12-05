@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Goemktg\Seat\SeatCustomPlugin\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -127,5 +128,37 @@ class SdeTypes
 
             return isset($signatures[$a], $signatures[$b]) && $signatures[$a] === $signatures[$b];
         };
+    }
+
+    /** Hull classes that count as capital ships for My Stock. */
+    private const CAPITAL_GROUPS = ['Dreadnought', 'Lancer Dreadnought', 'Carrier', 'Supercarrier', 'Titan', 'Force Auxiliary', 'Capital Industrial Ship'];
+
+    /**
+     * Every ship hull type id, for sorting a whole account's assets without asking per item.
+     *
+     * @return array<int, true>
+     */
+    public function allShipTypeIds(): array
+    {
+        return Cache::remember('custom-plugin:sde:ship-type-ids:v1', now()->addDay(), static fn (): array => DB::table('invTypes')
+            ->join('invGroups', 'invGroups.groupID', '=', 'invTypes.groupID')
+            ->where('invGroups.categoryID', self::SHIP_CATEGORY)
+            ->pluck('invTypes.typeID')
+            ->mapWithKeys(static fn ($id) => [(int) $id => true])
+            ->all());
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    public function capitalHullTypeIds(): array
+    {
+        return Cache::remember('custom-plugin:sde:capital-type-ids:v1', now()->addDay(), static fn (): array => DB::table('invTypes')
+            ->join('invGroups', 'invGroups.groupID', '=', 'invTypes.groupID')
+            ->where('invGroups.categoryID', self::SHIP_CATEGORY)
+            ->whereIn('invGroups.groupName', self::CAPITAL_GROUPS)
+            ->pluck('invTypes.typeID')
+            ->mapWithKeys(static fn ($id) => [(int) $id => true])
+            ->all());
     }
 }

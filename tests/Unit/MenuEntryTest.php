@@ -45,7 +45,7 @@ final class MenuEntryTest extends TestCase
             }
         }
 
-        $this->assertCount(3, $routes);
+        $this->assertCount(4, $routes);
     }
 
     public function testTheCustomPluginGroupOnlyHoldsSettings(): void
@@ -56,10 +56,10 @@ final class MenuEntryTest extends TestCase
         );
     }
 
-    public function testHangarCheckAndDoctrineFitsSitInTheInventoryGroup(): void
+    public function testHangarCheckDoctrineFitsAndMyStockSitInTheInventoryGroup(): void
     {
         $this->assertSame(
-            ['custom-plugin.hangar.index', 'custom-plugin.fits.pick'],
+            ['custom-plugin.hangar.index', 'custom-plugin.fits.pick', 'custom-plugin.my-stock.index'],
             array_column($this->sidebar()['custom-plugin-inventory']['entries'], 'route'),
         );
     }

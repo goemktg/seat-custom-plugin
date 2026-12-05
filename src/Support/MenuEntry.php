@@ -19,6 +19,7 @@ final class MenuEntry
         'custom-plugin.hangar.' => 'custom-plugin.hangar.index',
         'custom-plugin.fits.' => 'custom-plugin.fits.pick',
         'custom-plugin.stagings.' => 'custom-plugin.fits.pick',
+        'custom-plugin.my-stock.' => 'custom-plugin.my-stock.index',
         'custom-plugin.settings' => 'custom-plugin.settings',
     ];
 

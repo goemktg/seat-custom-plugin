@@ -22,6 +22,9 @@ class CorporationAccess
     /** Global ability the sidebar checks; see SeatCustomPluginServiceProvider::add_menu_gate(). */
     public const MENU = 'custom-plugin.doctrine_menu';
 
+    /** Global ability for the Inventory group and My Stock: any signed-in user. */
+    public const INVENTORY_MENU = 'custom-plugin.inventory_menu';
+
     private const OFFICE_CACHE_KEY = 'custom-plugin:office-corporations';
     private const OFFICE_CACHE_SECONDS = 300;
 
@@ -35,6 +38,18 @@ class CorporationAccess
     {
         return $this->officeCorporations()
             ->filter(static fn (CorporationInfo $corporation) => Gate::allows(self::ABILITY, $corporation))
+            ->values();
+    }
+
+    /**
+     * Corporations with an office where the user holds another SeAT ability, e.g. corporation.asset.
+     *
+     * @return Collection<int, CorporationInfo>
+     */
+    public function allowedFor(string $ability): Collection
+    {
+        return $this->officeCorporations()
+            ->filter(static fn (CorporationInfo $corporation) => Gate::allows($ability, $corporation))
             ->values();
     }
 

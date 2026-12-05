@@ -131,7 +131,7 @@
       <span class="ml-auto small text-muted">To remove this fit, remove it on the doctrine site.</span>
     @elseif($fit)
       <form method="post" class="ml-auto" action="{{ route('custom-plugin.fits.destroy', [$corporation->corporation_id, $fit->id]) }}"
-            data-confirm="Delete {{ $fit->fit_name }}? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)">
+            data-confirm="Delete {{ $fit->fit_name }}? This cannot be undone.{{ $personalWarning }}" onsubmit="return confirm(this.dataset.confirm)">
         @csrf
         @method('DELETE')
         <button type="submit" class="btn btn-outline-danger">Delete fit</button>
