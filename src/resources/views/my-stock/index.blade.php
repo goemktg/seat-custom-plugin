@@ -32,10 +32,6 @@
     @if($characters['counted'] > 0 && $characters['withAssets'] < $characters['counted'])
       <span class="badge badge-warning mb-2 mr-3">{{ $characters['counted'] - $characters['withAssets'] }} of them {{ $characters['counted'] - $characters['withAssets'] === 1 ? 'has' : 'have' }} no synced assets in SeAT.</span>
     @endif
-    <form method="post" action="{{ route('custom-plugin.my-stock.refresh') }}" class="ml-auto mb-2" data-cp-busy="Reading…">
-      @csrf
-      <button type="submit" class="btn btn-sm btn-default"><i class="fas fa-sync-alt mr-1" aria-hidden="true"></i><span>Read assets again</span></button>
-    </form>
   </div>
 
   @if($characters['counted'] === 0)

@@ -8,7 +8,6 @@ use Goemktg\Seat\SeatCustomPlugin\Models\PersonalStockSettings;
 use Goemktg\Seat\SeatCustomPlugin\Services\CorporationAccess;
 use Goemktg\Seat\SeatCustomPlugin\Services\FitInput;
 use Goemktg\Seat\SeatCustomPlugin\Services\Locations;
-use Goemktg\Seat\SeatCustomPlugin\Services\PersonalStock\PersonalAssets;
 use Goemktg\Seat\SeatCustomPlugin\Services\PersonalStock\PersonalFitInput;
 use Goemktg\Seat\SeatCustomPlugin\Services\PersonalStock\PersonalStockService;
 use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\FitSet;
@@ -37,19 +36,6 @@ class PersonalStockController extends Controller
             'hangarChoices' => $service->hangarChoices(),
             'limits' => ['fits' => Rules::MAX_FITS, 'systems' => Rules::MAX_SYSTEMS, 'target' => Rules::MAX_TARGET],
         ]);
-    }
-
-    /** Drops what is cached for the account and reads the assets again. */
-    public function refresh(Request $request, PersonalStockService $service, PersonalAssets $assets)
-    {
-        $userId = (int) $request->user()->id;
-        $assets->forget($userId, $service->characters($userId)['active']);
-        $settings = PersonalStockSettings::for($userId);
-        if ($settings['corporationId'] !== null && $service->mayReadAssets($settings['corporationId'])) {
-            $assets->corporationHangar($settings['corporationId'], $settings['locationId'], $settings['division'], true);
-        }
-
-        return redirect()->route('custom-plugin.my-stock.index')->with('success', 'Reading your assets again.');
     }
 
     public function create()
