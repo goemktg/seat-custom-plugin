@@ -33,20 +33,6 @@
       </span>
     @endif
 
-    @if($canSetOrder)
-      <form method="post" action="{{ route('custom-plugin.hangar.settings', $corporation->corporation_id) }}" class="form-inline mr-2 mb-2">
-        @csrf
-        @if($staging !== null)<input type="hidden" name="staging" value="{{ $staging->id }}">@endif
-        <label for="cp-ship-order" class="small mr-1">Number ships by</label>
-        <select id="cp-ship-order" name="ship_order" class="form-control form-control-sm">
-          <option value="type" @selected($order === 'type')>Type (in-game default)</option>
-          <option value="name" @selected($order === 'name')>Ship name</option>
-          <option value="item_id" @selected($order === 'item_id')>Item id</option>
-        </select>
-        <button type="submit" class="btn btn-sm btn-default ml-1">Save</button>
-      </form>
-    @endif
-
     <a href="{{ route('custom-plugin.fits.index', $corporation->corporation_id) }}" class="btn btn-sm btn-default ml-auto mb-2">
       <i class="fas fa-rocket"></i> Manage fits
     </a>
@@ -180,6 +166,21 @@
                       <strong>{{ count($report->problems) }} {{ count($report->problems) === 1 ? 'ship' : 'ships' }} to fix</strong>
                       <span class="text-muted">· {{ count($totals['add']) }} {{ count($totals['add']) === 1 ? 'item' : 'items' }} to add · {{ count($totals['remove']) }} to remove</span>
                     </p>
+                    @if($canSetOrder)
+                      <form method="post" action="{{ route('custom-plugin.hangar.settings', $corporation->corporation_id) }}" class="form-inline mb-2 mr-2">
+                        @csrf
+                        @if($staging !== null)<input type="hidden" name="staging" value="{{ $staging->id }}">@endif
+                        <label for="cp-ship-order" class="small mr-1">Number ships by</label>
+                        <select id="cp-ship-order" name="ship_order" class="form-control form-control-sm">
+                          <option value="type" @selected($order === 'type')>Type (in-game default)</option>
+                          <option value="name" @selected($order === 'name')>Ship name</option>
+                          <option value="item_id" @selected($order === 'item_id')>Item id</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-default ml-1">Save</button>
+                      </form>
+                    @else
+                      <span class="small text-muted mb-2 mr-2" id="cp-ship-order-note">Numbered by: {{ ['type' => 'Type', 'name' => 'Ship name', 'item_id' => 'Item id'][$order] ?? 'Type' }}</span>
+                    @endif
                     <span class="btn-group btn-group-sm mb-2 mr-2" role="group" aria-label="Fits" id="cp-fit-folds" hidden>
                       <button type="button" class="btn btn-default" data-cp-fold="close"><i class="fas fa-compress-alt" aria-hidden="true"></i> Collapse all</button>
                       <button type="button" class="btn btn-default" data-cp-fold="open"><i class="fas fa-expand-alt" aria-hidden="true"></i> Expand all</button>
