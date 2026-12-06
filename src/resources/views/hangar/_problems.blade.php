@@ -12,13 +12,21 @@
       @foreach($page as $group)
         @php($fit = $group['fit'])
         @php($parts = $View::headingParts($names[$fit->shipTypeId] ?? null, $showDoctrine ? $fit->doctrine : '', $fit->name))
-        <h3 class="cp-group">
-          {{ $fit->name }}
+        <details class="cp-fit" data-cp-fit="{{ $fit->id }}" open>
+        <summary class="cp-group cp-fit-head">
+          <span class="cp-fit-name">{{ $fit->name }}</span>
           <small class="text-muted">
             @foreach($parts as $part){{ $part }} · @endforeach{{ $group['needFix'] }} of {{ $group['named'] }} need fixing
             @if($group['continued'])<span class="font-italic">(continued)</span>@endif
           </small>
-        </h3>
+          @if($group['divisions'] !== [])
+            <span class="badge badge-light cp-chip cp-num">@foreach($group['divisions'] as $division => $count)@if(! $loop->first) · @endif Div {{ $division }}: {{ $count }}@endforeach</span>
+          @endif
+          @if($group['toAdd'] > 0)
+            <span class="badge badge-danger cp-chip">{{ $group['toAdd'] }} {{ $group['toAdd'] === 1 ? 'item' : 'items' }} to add</span>
+          @endif
+        </summary>
+        <div class="cp-fit-body">
         @foreach($group['problems'] as $problem)
           @php($ship = $problem['ship'])
           @php($match = $problem['match'])
@@ -39,6 +47,8 @@
             @include('custom-plugin::hangar._diff', ['match' => $match, 'names' => $names])
           </div>
         @endforeach
+        </div>
+        </details>
       @endforeach
     </div>
   @endforeach

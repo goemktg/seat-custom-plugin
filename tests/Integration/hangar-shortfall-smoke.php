@@ -75,6 +75,7 @@ $html = view('custom-plugin::hangar._problems', ['groups' => $report->problemGro
     'names' => $result['names'], 'stagingName' => 'Test staging', 'orderLabel' => 'type', 'showDoctrine' => true])->render();
 check('row shows the place in its division', str_contains($html, 'Div 1 · 2nd of 2') && str_contains($html, 'Div 3 · 1st of 1'), $html);
 check('row names the sort and the assumption', str_contains($html, 'In-game hangar sort: type') && str_contains($html, 'assumed'));
+check('fit heading folds its ships and sums up the divisions', str_contains($html, 'class="cp-fit"') && str_contains($html, 'data-cp-fit=') && str_contains($html, 'Div 1: 1') && str_contains($html, 'Div 3: 1') && str_contains($html, 'items to add'), $html);
 check('the old #n / total head is gone', ! str_contains($html, '#2 /') && ! str_contains($html, 'data-copy'));
 \Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::saveOrder($corp, 'item_id', null);
 \Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::saveOrder($corp, 'item_id', null); // saving twice is an update

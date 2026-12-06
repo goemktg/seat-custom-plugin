@@ -132,6 +132,10 @@
                       <strong>{{ count($report->problems) }} {{ count($report->problems) === 1 ? 'ship' : 'ships' }} to fix</strong>
                       <span class="text-muted">· {{ count($totals['add']) }} {{ count($totals['add']) === 1 ? 'item' : 'items' }} to add · {{ count($totals['remove']) }} to remove</span>
                     </p>
+                    <span class="btn-group btn-group-sm mb-2 mr-2" role="group" aria-label="Fits" id="cp-fit-folds" hidden>
+                      <button type="button" class="btn btn-default" data-cp-fold="close"><i class="fas fa-compress-alt" aria-hidden="true"></i> Collapse all</button>
+                      <button type="button" class="btn btn-default" data-cp-fold="open"><i class="fas fa-expand-alt" aria-hidden="true"></i> Expand all</button>
+                    </span>
                     @if($acceptedTotal > 0)
                       <button type="button" class="btn btn-sm btn-default mb-2" id="cp-accepted-toggle" aria-pressed="false">Show accepted differences</button>
                     @endif
@@ -389,6 +393,17 @@
   <style>
     .cp-ship { padding: .75rem 1.25rem; border-top: 1px solid rgba(0,0,0,.125); }
     .tab-pane > .cp-ship:first-child, .tab-pane > p + .cp-ship, .cp-group + .cp-ship { border-top: 0; }
+    .cp-fit { border-top: 1px solid rgba(0,0,0,.125); }
+    .cp-page > .cp-fit:first-child { border-top: 0; }
+    .cp-fit-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; margin: 0; padding: .625rem 1.25rem; font-size: 1.125rem; font-weight: 700; background: rgba(0,0,0,.05); cursor: pointer; list-style: none; border-top: 0; min-height: 2.75rem; }
+    .cp-fit-head::-webkit-details-marker { display: none; }
+    .cp-fit-head::before { content: "\25B8"; display: inline-block; width: 1em; transition: transform .15s; }
+    .cp-fit[open] > .cp-fit-head::before { transform: rotate(90deg); }
+    .cp-fit-head small { font-size: .8125rem; font-weight: 400; margin-left: 0; }
+    .cp-fit-head .cp-chip { font-weight: 600; }
+    .cp-fit-body { padding: .25rem 1.25rem .5rem 2.25rem; }
+    .cp-fit-body > .cp-ship { margin: .5rem 0; padding: .5rem .75rem; border: 0; border-left: 3px solid rgba(128,128,128,.45); font-size: .9375rem; }
+    .cp-more > summary { font-size: .8125rem; opacity: .8; }
     .cp-group { margin: 0; padding: 1rem 1.25rem 0; font-size: 1rem; font-weight: 600; border-top: 1px solid rgba(0,0,0,.125); }
     .tab-pane > .cp-group:first-child { border-top: 0; }
     .cp-group small { font-size: .8125rem; font-weight: 400; margin-left: .25rem; }
@@ -544,6 +559,35 @@
     try {
       if (window.localStorage.getItem(acceptedKey) === '1') { showAccepted(true, false); }
     } catch (e) { /* storage blocked: stay folded */ }
+
+    // fits: fold a fit's ships; the choice is kept in this browser, per corporation
+    (function () {
+      var key = 'custom-plugin.hangar.folded.{{ $corporation->corporation_id }}';
+      var folded = {};
+      try { folded = JSON.parse(window.localStorage.getItem(key) || '{}') || {}; } catch (e) { folded = {}; }
+      var fits = document.querySelectorAll('details.cp-fit');
+      var bar = document.getElementById('cp-fit-folds');
+      if (bar && fits.length) { bar.hidden = false; }
+      function setFit(id, open) {
+        document.querySelectorAll('details.cp-fit[data-cp-fit="' + id + '"]').forEach(function (d) { if (d.open !== open) { d.open = open; } });
+      }
+      function save() { try { window.localStorage.setItem(key, JSON.stringify(folded)); } catch (e) { /* storage blocked */ } }
+      fits.forEach(function (d) { if (folded[d.dataset.cpFit]) { d.open = false; } });
+      document.addEventListener('toggle', function (event) {
+        var d = event.target;
+        if (!d || !d.matches || !d.matches('details.cp-fit')) { return; }
+        var id = d.dataset.cpFit;
+        if (d.open) { delete folded[id]; } else { folded[id] = 1; }
+        setFit(id, d.open);
+        save();
+      }, true);
+      document.addEventListener('click', function (event) {
+        var button = event.target instanceof Element ? event.target.closest('[data-cp-fold]') : null;
+        if (!button) { return; }
+        var open = button.getAttribute('data-cp-fold') === 'open';
+        document.querySelectorAll('details.cp-fit').forEach(function (d) { d.open = open; });
+      });
+    })();
 
     // ships not named after a fit: filter by name or hull
     (function () {

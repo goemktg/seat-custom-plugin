@@ -147,4 +147,22 @@ final class HangarViewTest extends TestCase
         self::assertSame(['Cerberus'], HangarReport::headingParts('Cerberus', 'Basi A/M', 'Basi A/M'), 'a doctrine named like the fit is not repeated');
         self::assertSame(['Leshak RR'], HangarReport::headingParts(null, 'Leshak RR', 'Lesh A/M/A'));
     }
+
+    public function test_a_fit_heading_sums_up_all_its_ships_even_when_cut_across_pages(): void
+    {
+        $fits = [self::fit(1, self::LESHAK, 'Lesh A/M/A', 'Leshak RR')];
+        $inDivision = static fn (int $item, ?int $division): ShipSnapshot => new ShipSnapshot($item, self::LESHAK, 'Lesh A/M/A', $division,
+            ['low' => [], 'mid' => [], 'high' => [], 'rig' => []], [], [], []);
+        $ships = [$inDivision(10, 6), $inDivision(11, 4), $inDivision(12, 6), $inDivision(13, null)];
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn (): bool => true);
+
+        $pages = HangarReport::pages($report->problemGroups(), 3);
+
+        self::assertCount(2, $pages);
+        foreach ([$pages[0][0], $pages[1][0]] as $piece) {
+            self::assertSame([4 => 1, 6 => 2], $piece['divisions']);
+            self::assertSame(4, $piece['toAdd']);
+            self::assertSame(4, $piece['needFix']);
+        }
+    }
 }

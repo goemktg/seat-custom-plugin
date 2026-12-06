@@ -210,12 +210,34 @@ final class HangarReport
     }
 
     /**
+     * What a fit's heading sums up over all its ships to fix.
+     *
+     * @param  list<array{ship: ShipSnapshot, match: MatchResult}>  $problems
+     * @return array{0: array<int, int>, 1: int} ships to fix per division (no-division ships left out, divisions ascending) and items to add
+     */
+    private static function groupFacts(array $problems): array
+    {
+        $divisions = [];
+        $toAdd = 0;
+        foreach ($problems as $problem) {
+            $division = $problem['ship']->division;
+            if ($division !== null) {
+                $divisions[$division] = ($divisions[$division] ?? 0) + 1;
+            }
+            $toAdd += $problem['match']->itemsToAdd();
+        }
+        ksort($divisions);
+
+        return [$divisions, $toAdd];
+    }
+
+    /**
      * Fit groups cut into pages of at most $perPage ships. A group cut at a page
      * end carries on at the top of the next page, marked as continued.
      *
      * @param  list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>}>  $groups
-     * @return non-empty-list<list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>, continued: bool, needFix: int}>>
-     *         needFix counts the whole group, not just this page's piece
+     * @return non-empty-list<list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>, continued: bool, needFix: int, divisions: array<int, int>, toAdd: int}>>
+     *         needFix, divisions (division => ships to fix) and toAdd (items to add) count the whole group, not just this page's piece
      */
     public static function pages(array $groups, int $perPage): array
     {
@@ -226,6 +248,7 @@ final class HangarReport
             $continued = false;
             $problems = $group['problems'];
             $group['needFix'] = count($problems);
+            [$group['divisions'], $group['toAdd']] = self::groupFacts($problems);
             while ($problems !== []) {
                 if ($room === 0) {
                     $pages[] = [];
