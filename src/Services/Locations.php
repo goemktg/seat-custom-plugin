@@ -81,8 +81,8 @@ class Locations
         if ($systemIds === []) {
             return [];
         }
-        $names = DB::table('mapSolarSystems')->whereIn('solarSystemID', array_values(array_unique($systemIds)))
-            ->pluck('solarSystemName', 'solarSystemID')->all();
+        $names = DB::table('solar_systems')->whereIn('system_id', array_values(array_unique($systemIds)))
+            ->pluck('name', 'system_id')->all();
         $out = [];
         foreach ($systemIds as $id) {
             $out[(int) $id] = (string) ($names[$id] ?? ('System #' . $id));
@@ -98,8 +98,8 @@ class Locations
      */
     public function systemByName(string $name): ?array
     {
-        $row = DB::table('mapSolarSystems')->whereRaw('LOWER(`solarSystemName`) = ?', [mb_strtolower(trim($name))])->first(['solarSystemID', 'solarSystemName']);
+        $row = DB::table('solar_systems')->whereRaw('LOWER(`name`) = ?', [mb_strtolower(trim($name))])->first(['system_id', 'name']);
 
-        return $row === null ? null : ['id' => (int) $row->solarSystemID, 'name' => (string) $row->solarSystemName];
+        return $row === null ? null : ['id' => (int) $row->system_id, 'name' => (string) $row->name];
     }
 }
