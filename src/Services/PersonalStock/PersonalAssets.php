@@ -155,6 +155,7 @@ class PersonalAssets
             static fn (int $typeId): bool => isset($capitals[$typeId]),
             static fn (array $ids): array => DB::table('character_assets')->whereIn('character_id', $characterIds)
                 ->where('location_type', 'item')->whereIn('location_id', $ids)->get($columns)->map(static fn ($r): array => (array) $r)->all(),
+            fn (array $ids): array => $this->sde->chargeTypeIds($ids),
         );
 
         return ['scan' => $scan, 'syncedAt' => $syncedAt === null ? null : (string) $syncedAt, 'withAssets' => $synced->count()];

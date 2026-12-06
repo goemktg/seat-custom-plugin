@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 class SdeTypes
 {
     private const SHIP_CATEGORY = 6;
+    private const CHARGE_CATEGORY = 8;
 
     /**
      * @param  list<string>  $names
@@ -100,6 +101,27 @@ class SdeTypes
             ->pluck('invTypes.typeID')
             ->mapWithKeys(static fn ($id) => [(int) $id => true])
             ->all();
+    }
+
+    /**
+     * @param  list<int>  $typeIds
+     * @return array<int, true> the ids that are charges (ammo, missiles, crystals, scripts)
+     */
+    public function chargeTypeIds(array $typeIds): array
+    {
+        $typeIds = array_values(array_unique(array_map('intval', $typeIds)));
+        $found = [];
+        foreach (array_chunk($typeIds, 1000) as $chunk) {
+            foreach (DB::table('invTypes')
+                ->join('invGroups', 'invGroups.groupID', '=', 'invTypes.groupID')
+                ->whereIn('invTypes.typeID', $chunk)
+                ->where('invGroups.categoryID', self::CHARGE_CATEGORY)
+                ->pluck('invTypes.typeID') as $id) {
+                $found[(int) $id] = true;
+            }
+        }
+
+        return $found;
     }
 
     /** Hull classes that count as capital ships for My Stock. */

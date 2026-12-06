@@ -53,6 +53,40 @@ final class ShipTreeBuilderTest extends TestCase
         $this->assertSame([], $ship->cargo);
     }
 
+    public function testChargesLoadedAsSingleItemsAreLoadedNotModules(): void
+    {
+        // laser crystals come one by one as singleton items in the module's slot
+        $crystal = 600;
+        $asked = [];
+        [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
+            self::row(1, 52907, self::OFFICE, 'CorpSAG1'),
+            self::row(10, 300, 1, 'HiSlot0'),
+            self::row(11, $crystal, 1, 'HiSlot0'),
+            self::row(12, $crystal, 1, 'HiSlot1'),
+            self::row(13, 301, 1, 'HiSlot1'),
+            self::row(14, $crystal, 1, 'RigSlot0'),      // a rig slot never holds a charge
+        ], function (array $ids) use ($crystal, &$asked): array {
+            $asked[] = $ids;
+
+            return array_intersect($ids, [$crystal]) === [] ? [] : [$crystal => true];
+        });
+
+        $this->assertSame([300 => 1, 301 => 1], $ship->slots['high']);
+        $this->assertSame([$crystal => 2], $ship->loaded);
+        $this->assertSame([$crystal => 1], $ship->slots['rig']);
+        $this->assertCount(1, $asked, 'one lookup for all ships');
+    }
+
+    public function testWithoutAChargeLookupOnlyStacksAreLoaded(): void
+    {
+        [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [
+            self::row(1, 52907, self::OFFICE, 'CorpSAG1'),
+            self::row(11, 600, 1, 'HiSlot0'),
+        ]);
+
+        $this->assertSame([600 => 1], $ship->slots['high']);
+    }
+
     public function testCountsBaysCargoAndContainerContents(): void
     {
         [$ship] = ShipTreeBuilder::fromOfficeAssets(self::OFFICE, [

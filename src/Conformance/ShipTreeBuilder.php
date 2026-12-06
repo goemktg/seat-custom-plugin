@@ -51,9 +51,13 @@ final class ShipTreeBuilder
      * @param  int|list<int>  $officeIds  corporation office item ids at one location
      * @param  iterable<array{item_id: int, type_id: int, location_id: int, location_flag: string, is_singleton: bool|int, quantity: int, name?: ?string}>  $rows
      *         the offices' assets and everything below them
+     * @param  (callable(list<int>): array<int, true>)|null  $chargesOf  of the given type ids, those that are charges
+     *         (ammo, missiles, crystals, scripts: item category Charge). A charge in a fitted module's slot is a
+     *         loaded charge even when it comes as a single item, as laser crystals do. Without it only a stack
+     *         (not a single item) in a module slot counts as loaded.
      * @return list<ShipSnapshot>
      */
-    public static function fromOfficeAssets(int|array $officeIds, iterable $rows): array
+    public static function fromOfficeAssets(int|array $officeIds, iterable $rows, ?callable $chargesOf = null): array
     {
         $offices = array_fill_keys(array_map('intval', (array) $officeIds), true);
         $byParent = [];
@@ -67,9 +71,23 @@ final class ShipTreeBuilder
             }
         }
 
+        $charges = [];
+        if ($chargesOf !== null) {
+            $slotTypes = [];
+            foreach ($byParent as $children) {
+                foreach ($children as $child) {
+                    $section = self::slotSection((string) $child['location_flag']);
+                    if ($section !== null && $section !== 'rig') {
+                        $slotTypes[(int) $child['type_id']] = true;
+                    }
+                }
+            }
+            $charges = $slotTypes === [] ? [] : $chargesOf(array_keys($slotTypes));
+        }
+
         $out = [];
         foreach ($ships as $ship) {
-            $out[] = self::snapshot($ship, $byParent);
+            $out[] = self::snapshot($ship, $byParent, $charges);
         }
 
         return $out;
@@ -77,8 +95,9 @@ final class ShipTreeBuilder
 
     /**
      * @param  array<int, list<array>>  $byParent
+     * @param  array<int, true>  $charges  type ids known to be charges
      */
-    private static function snapshot(array $ship, array $byParent): ShipSnapshot
+    private static function snapshot(array $ship, array $byParent, array $charges = []): ShipSnapshot
     {
         $shipId = (int) $ship['item_id'];
         $slots = array_fill_keys(EftParser::SLOT_SECTIONS, []);
@@ -93,10 +112,11 @@ final class ShipTreeBuilder
         foreach ($byParent[$shipId] ?? [] as $child) {
             $flag = (string) $child['location_flag'];
             $section = self::slotSection($flag);
-            if ($section !== null && (bool) $child['is_singleton']) {
+            if ($section !== null && (bool) $child['is_singleton'] && ! ($section !== 'rig' && isset($charges[(int) $child['type_id']]))) {
                 self::add($slots[$section], (int) $child['type_id'], self::qty($child));
             } elseif ($section !== null && $section !== 'rig') {
-                // a charge loaded in a module is listed with the module's slot flag, as a stack
+                // a charge loaded in a module is listed with the module's slot flag, as a stack, or one by one
+                // (laser crystals) as single items
                 self::add($loaded, (int) $child['type_id'], self::qty($child));
             }
             if (str_starts_with($flag, 'SubSystemSlot')) {

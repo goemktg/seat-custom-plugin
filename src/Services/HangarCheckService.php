@@ -51,7 +51,7 @@ class HangarCheckService
             ->pluck('item_id')->map(static fn ($id) => (int) $id)->all();
 
         [$rows, $syncedAt] = $this->assetRows($staging->corporation_id, $officeIds);
-        $ships = ShipTreeBuilder::fromOfficeAssets($officeIds, $rows);
+        $ships = ShipTreeBuilder::fromOfficeAssets($officeIds, $rows, fn (array $ids): array => $this->sde->chargeTypeIds($ids));
 
         $typeIds = self::typeIdsOf($ships, $compiled);
 

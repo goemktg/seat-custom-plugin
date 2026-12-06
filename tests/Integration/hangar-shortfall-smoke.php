@@ -30,10 +30,10 @@ Schema::create('custom_plugin_doctrine_fit_targets', function ($t) { $t->unsigne
 $fail = 0;
 function check($label, $ok, $extra = '') { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $label . ($ok ? '' : '  ' . $extra) . "\n"; if (!$ok) $fail++; }
 
-DB::table('invGroups')->insert([['groupID' => 10, 'categoryID' => 6], ['groupID' => 20, 'categoryID' => 7], ['groupID' => 90, 'categoryID' => 2]]);
+DB::table('invGroups')->insert([['groupID' => 10, 'categoryID' => 6], ['groupID' => 20, 'categoryID' => 7], ['groupID' => 90, 'categoryID' => 2], ['groupID' => 30, 'categoryID' => 8]]);
 DB::table('invTypes')->insert([
     ['typeID' => 1000, 'groupID' => 10, 'typeName' => 'Tengu'], ['typeID' => 2000, 'groupID' => 20, 'typeName' => 'Damage Control II'],
-    ['typeID' => 2001, 'groupID' => 20, 'typeName' => 'Large Shield Extender II'], ['typeID' => 3467, 'groupID' => 90, 'typeName' => 'Container'],
+    ['typeID' => 2001, 'groupID' => 20, 'typeName' => 'Large Shield Extender II'], ['typeID' => 3467, 'groupID' => 90, 'typeName' => 'Container'], ['typeID' => 4000, 'groupID' => 30, 'typeName' => 'Test Crystal'],
 ]);
 
 $corp = 98000001; $loc = 60003760; $now = now()->toDateTimeString();
@@ -49,6 +49,8 @@ $asset = function (int $id, int $type, int $qty, int $parent, string $flag, bool
 $asset(900, 27, 1, $loc, 'OfficeFolder', true, null, 'station');
 // three assembled ships named after the fit: ready, lacking the extender, lacking both
 $asset(11, 1000, 1, 900, 'CorpSAG1', true, 'Legion D | 1'); $asset(111, 2000, 1, 11, 'LoSlot0', true); $asset(112, 2001, 1, 11, 'MedSlot0', true);
+// eight crystals loaded one by one in the ready ship's module slot: not modules to remove
+for ($i = 0; $i < 8; $i++) { $asset(190 + $i, 4000, 1, 11, 'HiSlot0', true); }
 $asset(12, 1000, 1, 900, 'CorpSAG1', true, 'Legion D | 2'); $asset(121, 2000, 1, 12, 'LoSlot0', true);
 $asset(13, 1000, 1, 900, 'CorpSAG3', true, 'Legion D|2');
 // loose parts: a stack in another division, and one inside a container
@@ -61,6 +63,7 @@ $report = $result['report'];
 // need: 2 missing ships (hull, DCU, extender each) + lacking parts (extender 2, DCU 1) = hull 2, DCU 3, extender 4; stock: extender 4, DCU 1
 check('still to get is the hull and the DCU, loose parts taken off', $result['toGet'] === [1000 => 2, 2000 => 2], json_encode($result['toGet']));
 check('copy text is one "name quantity" line per item', $result['copyText'] === "Tengu 2\nDamage Control II 2", $result['copyText']);
+check('single-item crystals loaded in a slot do not make the ship wrong', ! in_array(11, array_map(fn ($p) => $p['ship']->itemId, $report->problems), true) && ! in_array(4000, array_keys($result['toGet']), true));
 check('ready ship is not a problem; two are', array_map(fn ($p) => $p['ship']->itemId, $report->problems) === [12, 13]);
 check('problems carry the number from the ship name', array_map(fn ($p) => $p['number'], $report->problems) === [2, 2], json_encode(array_map(fn ($p) => $p['number'], $report->problems)));
 check('the same number in two divisions is a duplicate', $report->problems[0]['duplicate'] === ['number' => 2, 'count' => 2, 'divisions' => [1 => 1, 3 => 1]], json_encode($report->problems[0]['duplicate']));

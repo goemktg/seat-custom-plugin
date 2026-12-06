@@ -36,8 +36,9 @@ final class AssetScan
      * @param  callable(int): bool  $isShip  whether a type id is a ship hull
      * @param  callable(int): bool  $isCapital  whether a type id is a capital hull
      * @param  callable(list<int>): iterable<array>  $childrenOf  the assets inside the given items
+     * @param  (callable(list<int>): array<int, true>)|null  $chargesOf  which of the type ids are charges (see ShipTreeBuilder)
      */
-    public static function scan(iterable $roots, array $locationSystem, callable $isShip, callable $isCapital, callable $childrenOf): AssetScanResult
+    public static function scan(iterable $roots, array $locationSystem, callable $isShip, callable $isCapital, callable $childrenOf, ?callable $chargesOf = null): AssetScanResult
     {
         $ships = [];
         $containers = [];
@@ -85,7 +86,7 @@ final class AssetScan
         }
 
         self::scanContainers($containers, $stock, $isShip, $childrenOf);
-        [$snapshots, $places] = self::scanShips($ships, $childrenOf);
+        [$snapshots, $places] = self::scanShips($ships, $childrenOf, $chargesOf);
 
         $capitals = array_values($capitals);
         usort($capitals, static fn (array $a, array $b): int => ($a['typeId'] <=> $b['typeId']) ?: $a['locationId'] <=> $b['locationId']);
@@ -121,7 +122,7 @@ final class AssetScan
      * @param  array<int, array> $ships  by item id, each with its 'place'
      * @return array{0: list<\Goemktg\Seat\SeatCustomPlugin\Conformance\ShipSnapshot>, 1: array<int, array{characterId: int, systemId: ?int, locationId: int}>}
      */
-    private static function scanShips(array $ships, callable $childrenOf): array
+    private static function scanShips(array $ships, callable $childrenOf, ?callable $chargesOf = null): array
     {
         if ($ships === []) {
             return [[], []];
@@ -156,7 +157,7 @@ final class AssetScan
             $frontier = $next;
         }
 
-        return [ShipTreeBuilder::fromOfficeAssets(self::VIRTUAL_OFFICE, $rows), $places];
+        return [ShipTreeBuilder::fromOfficeAssets(self::VIRTUAL_OFFICE, $rows, $chargesOf), $places];
     }
 
     /**
