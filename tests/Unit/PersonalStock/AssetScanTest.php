@@ -148,6 +148,20 @@ final class AssetScanTest extends TestCase
         self::assertSame([self::JITA => 2, self::NISUWA => 1], $this->scan()->hangarSystems);
     }
 
+    public function test_each_capital_hull_is_listed_with_its_character_and_ship_name(): void
+    {
+        $this->put(1, self::CAPITAL, self::STATION, 'Hangar', true, 1, 7, 'station', 'Doom 1');
+        $this->put(2, self::CAPITAL, self::STATION, 'Hangar', false, 2, 8);
+        $this->put(3, self::CAPITAL, self::STRUCTURE, 'Hangar', true, 1, 8, 'other', '');
+
+        $items = $this->scan()->capitalItems;
+
+        self::assertCount(3, $items);
+        self::assertSame([1, self::CAPITAL, 7, 'Doom 1', true, 1], [$items[0]['itemId'], $items[0]['typeId'], $items[0]['characterId'], $items[0]['name'], $items[0]['assembled'], $items[0]['quantity']]);
+        self::assertSame([8, null, false, 2], [$items[1]['characterId'], $items[1]['name'], $items[1]['assembled'], $items[1]['quantity']], 'a packaged stack is one row, nameless');
+        self::assertNull($items[2]['name'], 'an empty name is no name');
+    }
+
     public function test_capital_hulls_are_counted_per_place_assembled_and_packaged(): void
     {
         $this->put(1, self::CAPITAL, self::STATION, 'Hangar', true);

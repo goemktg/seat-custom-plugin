@@ -17,6 +17,7 @@ final class AssetScanResult
      * @param  array<int, array<int, array<int, int>>>  $stock  character id => system id (0 = unknown) => type id => quantity
      * @param  array<int, array{typeId: int, locationId: int, systemId: ?int, assembled: int, packaged: int}>  $capitals  one row per hull type and place
      * @param  array<int, int>  $hangarSystems  system id => hangar items there
+     * @param  list<array{itemId: int, typeId: int, locationId: int, systemId: ?int, characterId: int, name: ?string, assembled: bool, quantity: int}>  $capitalItems  one row per capital hull (or stack of packaged ones)
      */
     public function __construct(
         public readonly array $ships,
@@ -25,6 +26,7 @@ final class AssetScanResult
         public readonly array $capitals,
         public readonly array $hangarSystems,
         public readonly int $unknownPlaceItems,
+        public readonly array $capitalItems = [],
     ) {
     }
 }

@@ -43,6 +43,7 @@ final class AssetScan
         $containers = [];
         $stock = [];
         $capitals = [];
+        $capitalItems = [];
         $hangarSystems = [];
         $unknown = 0;
 
@@ -57,6 +58,12 @@ final class AssetScan
                 $key = $typeId . ':' . $locationId;
                 $capitals[$key] ??= ['typeId' => $typeId, 'locationId' => $locationId, 'systemId' => $systemId, 'assembled' => 0, 'packaged' => 0];
                 $capitals[$key][$singleton ? 'assembled' : 'packaged'] += $singleton ? 1 : $qty;
+                // a packaged hull has no name in the asset data; a stack of packaged ones is one row with its quantity
+                $capitalItems[] = [
+                    'itemId' => (int) $row['item_id'], 'typeId' => $typeId, 'locationId' => $locationId, 'systemId' => $systemId,
+                    'characterId' => (int) $row['character_id'], 'name' => $singleton && (string) ($row['name'] ?? '') !== '' ? (string) $row['name'] : null,
+                    'assembled' => $singleton, 'quantity' => $singleton ? 1 : $qty,
+                ];
             }
             if ((string) $row['location_flag'] !== 'Hangar') {
                 continue;
@@ -83,7 +90,7 @@ final class AssetScan
         $capitals = array_values($capitals);
         usort($capitals, static fn (array $a, array $b): int => ($a['typeId'] <=> $b['typeId']) ?: $a['locationId'] <=> $b['locationId']);
 
-        return new AssetScanResult($snapshots, $places, $stock, $capitals, $hangarSystems, $unknown);
+        return new AssetScanResult($snapshots, $places, $stock, $capitals, $hangarSystems, $unknown, $capitalItems);
     }
 
     /**

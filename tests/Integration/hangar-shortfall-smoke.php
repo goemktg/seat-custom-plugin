@@ -91,5 +91,10 @@ check('the old All ships together fold is gone', ! str_contains($compiled, 'All 
 $list = view('custom-plugin::hangar._short_list', ['id' => 'x', 'text' => "A 1\nB 2", 'label' => 'l'])->render();
 check('list box renders with a copy button', str_contains($list, 'cp-short-copy') && str_contains($list, 'A 1'));
 
+$stockView = app('blade.compiler')->compileString(file_get_contents('/plugin/src/resources/views/my-stock/index.blade.php'));
+$tmp = tempnam(sys_get_temp_dir(), 'bl'); file_put_contents($tmp, $stockView);
+exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out2, $code2); unlink($tmp);
+check('my-stock index compiles to valid php and has the capital hulls list', $code2 === 0 && str_contains($stockView, 'cp-cap-all') && str_contains($stockView, 'cp-cap-table'), implode(' ', $out2));
+
 echo $fail === 0 ? "ALL PASS\n" : "$fail FAILED\n";
 exit($fail === 0 ? 0 : 1);
