@@ -20,6 +20,7 @@ final class MenuEntry
         'custom-plugin.fits.' => 'custom-plugin.fits.pick',
         'custom-plugin.stagings.' => 'custom-plugin.fits.pick',
         'custom-plugin.my-stock.' => 'custom-plugin.my-stock.index',
+        'custom-plugin.fuel.' => 'custom-plugin.fuel.index',
         'custom-plugin.settings' => 'custom-plugin.settings',
     ];
 

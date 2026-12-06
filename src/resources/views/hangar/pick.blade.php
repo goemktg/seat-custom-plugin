@@ -13,8 +13,12 @@
         <p class="mb-1">You have no corporation you can open here.</p>
         <p class="text-muted mb-0">
           Access is given per corporation. Ask a SeAT administrator for the
-          “{{ $route === 'custom-plugin.hangar.show' ? 'View Hangar Check' : 'Manage doctrine fits' }}”
-          permission with a filter for your corporation. The corporation also needs its assets synced in SeAT.
+          @if($route === 'custom-plugin.fuel.show')
+            “Structures” (corporation) permission with a filter for your corporation. The corporation also needs its structures synced in SeAT.
+          @else
+            “{{ $route === 'custom-plugin.hangar.show' ? 'View Hangar Check' : 'Manage doctrine fits' }}”
+            permission with a filter for your corporation. The corporation also needs its assets synced in SeAT.
+          @endif
         </p>
       </div>
     @else

@@ -82,6 +82,20 @@ Route::group([
             });
         });
 
+        // Fuel: structures and fuel stock per corporation; SeAT's structure permission is checked in the pages
+        Route::get('/fuel', 'FuelController@index')->name('custom-plugin.fuel.index');
+        Route::group([
+            'prefix' => '/fuel/{corporation}',
+            'middleware' => 'can:corporation.structure,corporation',
+        ], function (): void {
+            Route::get('/', 'FuelController@show')->name('custom-plugin.fuel.show');
+            Route::group(['middleware' => 'throttle:60,1'], function (): void {
+                Route::post('/mark/{structure}', 'FuelController@mark')->where('structure', '[1-9][0-9]{0,18}')->name('custom-plugin.fuel.mark');
+                Route::delete('/mark/{structure}', 'FuelController@unmark')->where('structure', '[1-9][0-9]{0,18}')->name('custom-plugin.fuel.unmark');
+                Route::post('/settings', 'FuelController@settings')->name('custom-plugin.fuel.settings');
+            });
+        });
+
         // Doctrine fits and stagings
         Route::get('/doctrine-fits', 'DoctrineFitController@pick')
             ->name('custom-plugin.fits.pick');

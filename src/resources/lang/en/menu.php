@@ -27,4 +27,5 @@ return [
     'hangar_check'  => 'Hangar Check',
     'doctrine_fits' => 'Doctrine Fits',
     'my_stock'      => 'My Stock',
+    'fuel'          => 'Fuel',
 ];

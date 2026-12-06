@@ -70,6 +70,10 @@ class SeatCustomPluginServiceProvider extends AbstractSeatPlugin
         // The Inventory group and its My Stock entry are for every signed-in user: My Stock reads only the
         // user's own characters. The pages never rely on this gate; it only shows or hides the menu.
         Gate::define(CorporationAccess::INVENTORY_MENU, fn ($user) => true);
+
+        // Fuel: shown to anyone; the page lists only corporations whose structures the user may see.
+        // A cheap menu check, because the sidebar asks on every page.
+        Gate::define(CorporationAccess::FUEL_MENU, fn ($user) => true);
     }
 
     public function register()
