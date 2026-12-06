@@ -14,6 +14,8 @@ A refit module that the fit carries in cargo counts as on board when it is fitte
 
 Add, edit and delete doctrine fits (EFT plus bay and container contents), stagings and, per staging, how many ships of each fit are required.
 
+Fits can also follow doctrines of the doctrine site, synced every hour. When a followed doctrine is no longer on the site, it is no longer followed. Its fits with a required count or stock entries stay, can be edited, and can have their counts and stock moved to another fit. Its other fits are deleted. The sync history lists each of them.
+
 ### Squad and role sync
 
 `php artisan custom-plugin:sync-squads-with-roles [--dry-run]` gives every user the roles mapped to the squads they belong to. Configure it on the Settings page:
@@ -129,3 +131,5 @@ The Discord link lookup API has the same kind of smoke check:
 ```sh
 docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.110 /plugin/tests/Integration/discord-links-seat-smoke.php
 ```
+
+`tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.

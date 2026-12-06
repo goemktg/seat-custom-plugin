@@ -22,6 +22,16 @@ class CorporationAccess
     /** Global ability the sidebar checks; see SeatCustomPluginServiceProvider::add_menu_gate(). */
     public const MENU = 'custom-plugin.doctrine_menu';
 
+    /** Global ability for the Inventory group and My Stock: any signed-in user. */
+    public const INVENTORY_MENU = 'custom-plugin.inventory_menu';
+
+    /** SeAT's own corporation permissions the Fuel page relies on. */
+    public const STRUCTURE_ABILITY = 'corporation.structure';
+    public const ASSET_ABILITY = 'corporation.asset';
+
+    /** Global ability for the Fuel menu entry. */
+    public const FUEL_MENU = 'custom-plugin.fuel_menu';
+
     private const OFFICE_CACHE_KEY = 'custom-plugin:office-corporations';
     private const OFFICE_CACHE_SECONDS = 300;
 
@@ -36,6 +46,31 @@ class CorporationAccess
         return $this->officeCorporations()
             ->filter(static fn (CorporationInfo $corporation) => Gate::allows(self::ABILITY, $corporation))
             ->values();
+    }
+
+    /**
+     * Corporations with an office where the user holds another SeAT ability, e.g. corporation.asset.
+     *
+     * @return Collection<int, CorporationInfo>
+     */
+    public function allowedFor(string $ability): Collection
+    {
+        return $this->officeCorporations()
+            ->filter(static fn (CorporationInfo $corporation) => Gate::allows($ability, $corporation))
+            ->values();
+    }
+
+    /**
+     * Corporations that have structures in SeAT and where the user may see them.
+     *
+     * @return Collection<int, CorporationInfo>
+     */
+    public function structureCorporations(): Collection
+    {
+        $ids = DB::table('corporation_structures')->distinct()->pluck('corporation_id')->all();
+
+        return CorporationInfo::whereIn('corporation_id', $ids)->orderBy('name')->get()
+            ->filter(static fn (CorporationInfo $c) => Gate::allows(self::STRUCTURE_ABILITY, $c))->values();
     }
 
     /**

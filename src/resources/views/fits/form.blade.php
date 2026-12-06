@@ -63,7 +63,7 @@
               <small class="form-text text-muted">
                 Copy from the in-game fitting window (Copy to clipboard) and paste here. Modules are checked per slot;
                 everything after the rigs (subsystems, drones, fighters, cargo) is checked as a minimum quantity
-                anywhere in the cargo hold, drone bay, fighter bay or fitted subsystems.
+                anywhere in the cargo hold, drone bay, fighter bay or launch tubes, subsystem bay or fitted subsystems. A loaded launch tube counts as one fighter: asset data has no squadron size.
               </small>
             </div>
           </div>
@@ -131,7 +131,7 @@
       <span class="ml-auto small text-muted">To remove this fit, remove it on the doctrine site.</span>
     @elseif($fit)
       <form method="post" class="ml-auto" action="{{ route('custom-plugin.fits.destroy', [$corporation->corporation_id, $fit->id]) }}"
-            data-confirm="Delete {{ $fit->fit_name }}? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)">
+            data-confirm="Delete {{ $fit->fit_name }}? This cannot be undone.{{ $personalWarning }}" onsubmit="return confirm(this.dataset.confirm)">
         @csrf
         @method('DELETE')
         <button type="submit" class="btn btn-outline-danger">Delete fit</button>

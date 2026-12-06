@@ -196,7 +196,7 @@ class FitInput
      * @param  array<int, string>  $names
      * @return list<array{name: string, qty: int, typeId: int}>
      */
-    private static function items(array $counts, array $names): array
+    public static function items(array $counts, array $names): array
     {
         $items = [];
         foreach ($counts as $typeId => $qty) {

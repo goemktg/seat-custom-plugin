@@ -311,7 +311,8 @@
           from = data.from[fromId];
           form.action = button.dataset.action;
           document.getElementById('cp-move-title').textContent = 'Move counts and stock of "' + from.name + '"';
-          document.getElementById('cp-move-note').textContent = '"' + from.name + '" stays in the list with no counts; delete it from its Edit page when you no longer need it.';
+          document.getElementById('cp-move-note').textContent = '"' + from.name + '" stays in the list with no counts; delete it from its Edit page when you no longer need it.'
+            + (from.personal > 0 ? ' ' + from.personal + ' personal ' + (from.personal === 1 ? 'line' : 'lines') + ' of users (their own wanted numbers) move to the chosen fit too; a user who already has a line for it keeps that one.' : '');
           var choices = data.fits.filter(function (f) { return String(f.id) !== String(fromId); });
           choices.sort(function (a, b) { return ((b.ship === from.ship) - (a.ship === from.ship)) || a.label.localeCompare(b.label); });
           select.replaceChildren();

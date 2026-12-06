@@ -49,4 +49,57 @@ class Locations
 
         return $out;
     }
+
+    /**
+     * The solar system of each station or structure, where it is known. A structure SeAT could not
+     * read (no docking access) has no row, so it is absent from the result.
+     *
+     * @param  list<int>  $locationIds
+     * @return array<int, int> location id => system id
+     */
+    public function systemsOf(array $locationIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($locationIds)), 1000) as $chunk) {
+            $out += DB::table('universe_stations')->whereIn('station_id', $chunk)->pluck('system_id', 'station_id')
+                ->map(static fn ($id): int => (int) $id)->all();
+            $out += DB::table('universe_structures')->whereIn('structure_id', $chunk)->pluck('solar_system_id', 'structure_id')
+                ->map(static fn ($id): int => (int) $id)->all();
+            $out += DB::table('staStations')->whereIn('stationID', $chunk)->pluck('solarSystemID', 'stationID')
+                ->map(static fn ($id): int => (int) $id)->all();
+        }
+
+        return array_filter($out, static fn (int $id): bool => $id > 0);
+    }
+
+    /**
+     * @param  list<int>  $systemIds
+     * @return array<int, string> system id => name
+     */
+    public function systemNames(array $systemIds): array
+    {
+        if ($systemIds === []) {
+            return [];
+        }
+        $names = DB::table('solar_systems')->whereIn('system_id', array_values(array_unique($systemIds)))
+            ->pluck('name', 'system_id')->all();
+        $out = [];
+        foreach ($systemIds as $id) {
+            $out[(int) $id] = (string) ($names[$id] ?? ('System #' . $id));
+        }
+
+        return $out;
+    }
+
+    /**
+     * A system by its exact name (upper and lower case ignored), or null.
+     *
+     * @return array{id: int, name: string}|null
+     */
+    public function systemByName(string $name): ?array
+    {
+        $row = DB::table('solar_systems')->whereRaw('LOWER(`name`) = ?', [mb_strtolower(trim($name))])->first(['system_id', 'name']);
+
+        return $row === null ? null : ['id' => (int) $row->system_id, 'name' => (string) $row->name];
+    }
 }

@@ -50,8 +50,9 @@ return [
         'label'         => 'custom-plugin::menu.inventory',
         'icon'          => 'fas fa-boxes',
         'route_segment' => 'inventory',
-        // hide the whole group when no entry below is visible
-        'permission'    => ['custom-plugin.doctrine_menu'],
+        // hide the whole group when no entry below is visible; My Stock is for every signed-in user,
+        // the other two entries need the corporation permission (see SeatCustomPluginServiceProvider::add_menu_gate())
+        'permission'    => ['custom-plugin.doctrine_menu', 'custom-plugin.inventory_menu', 'custom-plugin.fuel_menu'],
         'entries'       => [
             // the menu ability is defined in SeatCustomPluginServiceProvider::add_menu_gate()
             [
@@ -67,6 +68,20 @@ return [
                 'icon'          => 'fas fa-rocket',
                 'permission'    => 'custom-plugin.doctrine_menu',
                 'route'         => 'custom-plugin.fits.pick',
+            ],
+            [
+                'name'          => 'My Stock',
+                'label'         => 'custom-plugin::menu.my_stock',
+                'icon'          => 'fas fa-warehouse',
+                'permission'    => 'custom-plugin.inventory_menu',
+                'route'         => 'custom-plugin.my-stock.index',
+            ],
+            [
+                'name'          => 'Fuel',
+                'label'         => 'custom-plugin::menu.fuel',
+                'icon'          => 'fas fa-gas-pump',
+                'permission'    => 'custom-plugin.fuel_menu',
+                'route'         => 'custom-plugin.fuel.index',
             ],
         ],
     ],

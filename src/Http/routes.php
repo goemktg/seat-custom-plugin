@@ -64,6 +64,38 @@ Route::group([
             ->name('custom-plugin.hangar.show')
             ->middleware('can:corporation.doctrine_hangar_view,corporation');
 
+        // My Stock: the signed-in user's own characters and fit lines. No corporation in the URL:
+        // every query is limited to the session's user, and corporation data is checked inside the pages.
+        Route::group(['prefix' => '/my-stock'], function (): void {
+            Route::get('/', 'PersonalStockController@index')->name('custom-plugin.my-stock.index');
+            Route::get('/fits/create', 'PersonalStockController@create')->name('custom-plugin.my-stock.create');
+            Route::get('/fits/{fit}/edit', 'PersonalStockController@edit')->whereNumber('fit')->name('custom-plugin.my-stock.edit');
+            Route::group(['middleware' => 'throttle:60,1'], function (): void {
+                Route::post('/fits', 'PersonalStockController@store')->name('custom-plugin.my-stock.store');
+                Route::post('/fits/corporation', 'PersonalStockController@storeCorporationFit')->name('custom-plugin.my-stock.store-corporation');
+                Route::put('/fits/{fit}', 'PersonalStockController@update')->whereNumber('fit')->name('custom-plugin.my-stock.update');
+                Route::delete('/fits/{fit}', 'PersonalStockController@destroy')->whereNumber('fit')->name('custom-plugin.my-stock.destroy');
+                Route::post('/targets', 'PersonalStockController@updateTargets')->name('custom-plugin.my-stock.targets');
+                Route::post('/systems', 'PersonalStockController@storeSystem')->name('custom-plugin.my-stock.systems.store');
+                Route::delete('/systems/{system}', 'PersonalStockController@destroySystem')->whereNumber('system')->name('custom-plugin.my-stock.systems.destroy');
+                Route::post('/settings', 'PersonalStockController@updateSettings')->name('custom-plugin.my-stock.settings');
+            });
+        });
+
+        // Fuel: structures and fuel stock per corporation; SeAT's structure permission is checked in the pages
+        Route::get('/fuel', 'FuelController@index')->name('custom-plugin.fuel.index');
+        Route::group([
+            'prefix' => '/fuel/{corporation}',
+            'middleware' => 'can:corporation.structure,corporation',
+        ], function (): void {
+            Route::get('/', 'FuelController@show')->name('custom-plugin.fuel.show');
+            Route::group(['middleware' => 'throttle:60,1'], function (): void {
+                Route::post('/mark/{structure}', 'FuelController@mark')->where('structure', '[1-9][0-9]{0,18}')->name('custom-plugin.fuel.mark');
+                Route::delete('/mark/{structure}', 'FuelController@unmark')->where('structure', '[1-9][0-9]{0,18}')->name('custom-plugin.fuel.unmark');
+                Route::post('/settings', 'FuelController@settings')->name('custom-plugin.fuel.settings');
+            });
+        });
+
         // Doctrine fits and stagings
         Route::get('/doctrine-fits', 'DoctrineFitController@pick')
             ->name('custom-plugin.fits.pick');
