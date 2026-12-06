@@ -450,4 +450,52 @@ final class FitMatcherTest extends TestCase
         $this->assertSame([], $result->rigTiers);
         $this->assertSame(2, $result->score);
     }
+
+    public function testChargeSurplusIsAllowedWhenLoadedAndCargoTogetherExceedTheRequirement(): void
+    {
+        // required 4, loaded 4 plus 2 in cargo: nothing to remove, nothing short
+        $result = (new FitMatcher())->best(
+            self::ship([], ['cargo' => [self::AMMO => 2], 'loaded' => [self::AMMO => 4]]),
+            [self::fit(1, [], ['cargo' => [self::AMMO => 4]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->extra);
+        $this->assertSame([], $result->cargoMissing);
+    }
+
+    public function testChargeSurplusIsAllowedWhenOnlyLoaded(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship([], ['loaded' => [self::AMMO => 10]]),
+            [self::fit(1, [], ['cargo' => [self::AMMO => 4]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->extra);
+        $this->assertSame(0, $result->itemsToRemove());
+    }
+
+    public function testChargesBelowTheRequirementAreShortByTheRest(): void
+    {
+        // required 4, loaded 1 plus 2 in cargo = 3: one short
+        $result = (new FitMatcher())->best(
+            self::ship([], ['cargo' => [self::AMMO => 2], 'loaded' => [self::AMMO => 1]]),
+            [self::fit(1, [], ['cargo' => [self::AMMO => 4]])],
+        );
+
+        $this->assertFalse($result->conformant);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 1]], $result->cargoMissing);
+    }
+
+    public function testUnrequiredChargesInCargoAreNotAnExtra(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship([], ['cargo' => [self::AMMO + 5 => 50]]),
+            [self::fit(1, [])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->extra);
+    }
 }
