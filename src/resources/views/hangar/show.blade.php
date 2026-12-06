@@ -33,6 +33,20 @@
       </span>
     @endif
 
+    @if($canSetOrder)
+      <form method="post" action="{{ route('custom-plugin.hangar.settings', $corporation->corporation_id) }}" class="form-inline mr-2 mb-2">
+        @csrf
+        @if($staging !== null)<input type="hidden" name="staging" value="{{ $staging->id }}">@endif
+        <label for="cp-ship-order" class="small mr-1">Number ships by</label>
+        <select id="cp-ship-order" name="ship_order" class="form-control form-control-sm">
+          <option value="type" @selected($order === 'type')>Type (in-game default)</option>
+          <option value="name" @selected($order === 'name')>Ship name</option>
+          <option value="item_id" @selected($order === 'item_id')>Item id</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-default ml-1">Save</button>
+      </form>
+    @endif
+
     <a href="{{ route('custom-plugin.fits.index', $corporation->corporation_id) }}" class="btn btn-sm btn-default ml-auto mb-2">
       <i class="fas fa-rocket"></i> Manage fits
     </a>
@@ -158,12 +172,12 @@
                 <div class="tab-content">
                   @foreach($doctrines as $i => $doctrine)
                     <div class="tab-pane {{ $i === 0 ? 'active' : '' }}" id="cp-doc-{{ $i }}" role="tabpanel" aria-labelledby="cp-doc-{{ $i }}-tab">
-                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => false])
+                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'stagingName' => $staging->name, 'orderLabel' => \Goemktg\Seat\SeatCustomPlugin\Conformance\ShipOrder::label($result['order']), 'showDoctrine' => false])
                     </div>
                   @endforeach
                 </div>
               @elseif($report->problems !== [])
-                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => true])
+                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'stagingName' => $staging->name, 'orderLabel' => \Goemktg\Seat\SeatCustomPlugin\Conformance\ShipOrder::label($result['order']), 'showDoctrine' => true])
               @else
                 <div class="card-body">
                   @if($report->conformantCount > 0)

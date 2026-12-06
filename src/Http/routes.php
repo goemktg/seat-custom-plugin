@@ -63,6 +63,9 @@ Route::group([
         Route::get('/hangar-check/{corporation}', 'HangarCheckController@show')
             ->name('custom-plugin.hangar.show')
             ->middleware('can:corporation.doctrine_hangar_view,corporation');
+        Route::post('/hangar-check/{corporation}/settings', 'HangarCheckController@settings')
+            ->name('custom-plugin.hangar.settings')
+            ->middleware('can:corporation.doctrine_hangar_view,corporation');
 
         // My Stock: the signed-in user's own characters and fit lines. No corporation in the URL:
         // every query is limited to the session's user, and corporation data is checked inside the pages.
