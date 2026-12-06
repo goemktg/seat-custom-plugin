@@ -36,6 +36,19 @@ class FuelService
     }
 
     /**
+     * Systems the settings page offers: where the corporation has structures, plus those already chosen.
+     *
+     * @return list<int>
+     */
+    public function systemChoiceIds(int $corporationId): array
+    {
+        $ids = DB::table('corporation_structures')->where('corporation_id', $corporationId)->distinct()->pluck('system_id')
+            ->map(static fn ($id): int => (int) $id)->all();
+
+        return array_values(array_unique([...$ids, ...$this->settings($corporationId)['systems']]));
+    }
+
+    /**
      * @param  list<int>  $characterIds  characters linked to the viewer's account
      * @return array<string, mixed>
      */

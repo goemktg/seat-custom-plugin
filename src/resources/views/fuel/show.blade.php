@@ -125,8 +125,12 @@
           </div>
           <div class="form-group mb-0">
             <label for="systems">Systems counted from corporation hangars</label>
-            <textarea id="systems" name="systems" rows="3" class="form-control" placeholder="One system name per line">{{ old('systems', implode("\n", $systemNames)) }}</textarea>
-            <small class="text-muted">Up to {{ $maxSystems }}. Other systems count the fuel of your own linked characters.</small>
+            <select id="systems" name="systems[]" class="form-control" multiple data-placeholder="Search systems">
+              @foreach($systemChoices as $id => $label)
+                <option value="{{ $id }}" @selected(in_array($id, array_map('intval', old('systems', $settings['systems'])), true))>{{ $label }}</option>
+              @endforeach
+            </select>
+            <small class="text-muted">Systems where the corporation has structures. A ticked system counts the fuel in the corporation hangars there; the others count the fuel of your own linked characters.</small>
             @error('systems')<div class="text-danger small">{{ $message }}</div>@enderror
           </div>
         </div>
@@ -135,3 +139,16 @@
     </div>
   @endif
 @endsection
+
+@push('javascript')
+  <script>
+    (function () {
+      var select = $('#systems');
+      if (select.length && $.fn.select2) {
+        select.select2({ width: '100%', placeholder: select.data('placeholder'), closeOnSelect: false });
+      }
+    })();
+  </script>
+@endpush
+
+@include('custom-plugin::partials.menu-active')

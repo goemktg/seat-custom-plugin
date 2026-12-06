@@ -51,7 +51,7 @@ class FuelController extends Controller
             'corporations' => $access->structureCorporations(),
             'canManage' => $canAssets,
             'reserveChoices' => $canAssets ? app(Locations::class)->officeLocations((int) $corporation->corporation_id) : [],
-            'systemNames' => app(Locations::class)->systemNames($view['settings']['systems']),
+            'systemChoices' => app(Locations::class)->systemNames($service->systemChoiceIds((int) $corporation->corporation_id)),
             'maxSystems' => FuelService::MAX_SYSTEMS,
         ]);
     }
@@ -77,27 +77,22 @@ class FuelController extends Controller
         abort_unless(Gate::allows(CorporationAccess::ASSET_ABILITY, $corporation), 403);
         $data = $request->validate([
             'reserve' => ['nullable', 'integer', 'min:1'],
-            'systems' => ['nullable', 'string', 'max:2000'],
+            'systems' => ['nullable', 'array', 'max:' . FuelService::MAX_SYSTEMS],
+            'systems.*' => ['integer', 'min:1'],
         ]);
 
         $reserve = isset($data['reserve']) ? (int) $data['reserve'] : null;
         if ($reserve !== null && ! array_key_exists($reserve, $locations->officeLocations((int) $corporation->corporation_id))) {
             throw ValidationException::withMessages(['reserve' => 'Choose a place where the corporation has an office.']);
         }
+        // only systems the page offered: those with a structure of this corporation, and those already saved
+        $offered = array_flip($service->systemChoiceIds((int) $corporation->corporation_id));
         $ids = [];
-        foreach (preg_split('/[\r\n,;]+/', (string) ($data['systems'] ?? '')) ?: [] as $name) {
-            $name = trim($name);
-            if ($name === '') {
-                continue;
+        foreach ($data['systems'] ?? [] as $id) {
+            if (! isset($offered[(int) $id])) {
+                throw ValidationException::withMessages(['systems' => 'Choose systems from the list.']);
             }
-            $system = $locations->systemByName($name);
-            if ($system === null) {
-                throw ValidationException::withMessages(['systems' => sprintf('"%s" is not a solar system name.', mb_substr($name, 0, 60))]);
-            }
-            $ids[$system['id']] = $system['id'];
-        }
-        if (count($ids) > FuelService::MAX_SYSTEMS) {
-            throw ValidationException::withMessages(['systems' => sprintf('At most %d systems.', FuelService::MAX_SYSTEMS)]);
+            $ids[(int) $id] = (int) $id;
         }
         $service->saveSettings((int) $corporation->corporation_id, $reserve, array_values($ids), (int) $request->user()->id);
 
