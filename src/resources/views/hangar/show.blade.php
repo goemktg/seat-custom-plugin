@@ -71,6 +71,27 @@
       $shownFits = array_values(array_filter($fitRows, static fn (array $row): bool => ! $View::emptyRow($row, $row['ledger'])));
       $emptyFits = array_values(array_filter($fitRows, static fn (array $row): bool => $View::emptyRow($row, $row['ledger'])));
     @endphp
+    @if($result['hasOffice'])
+      <div class="card cp-shortfall">
+        <div class="card-header d-flex flex-wrap align-items-center">
+          <h2 class="card-title mr-auto">Still to get</h2>
+          @if($result['toGet'] !== [])
+            <span class="small text-muted mr-2">{{ count($result['toGet']) }} {{ count($result['toGet']) === 1 ? 'kind' : 'kinds' }} · all fits together</span>
+            <button type="button" class="btn btn-sm btn-primary" id="cp-short-copy" data-cp-copy="#cp-short-text"><i class="far fa-copy mr-1" aria-hidden="true"></i><span>Copy all</span></button>
+          @endif
+        </div>
+        <div class="card-body">
+          @if($result['toGet'] === [])
+            <p class="text-muted mb-0">Nothing to get: the ships and parts in this corporation hangar cover the targets.</p>
+          @else
+            <p class="small text-muted mb-2">Ships still missing count as whole fits; assembled ships count by their fitted modules; less the loose parts in this staging's corporation hangar (all divisions, containers included).</p>
+            <label for="cp-short-text" class="sr-only">Items still to get, one name and quantity per line</label>
+            <textarea id="cp-short-text" class="form-control cp-short-text" readonly rows="{{ min(12, max(4, count($result['toGet']))) }}">{{ $result['copyText'] }}</textarea>
+          @endif
+          <div class="sr-only" role="status" aria-live="polite" id="cp-short-status"></div>
+        </div>
+      </div>
+    @endif
     <div class="row cp-hangar">
       <div class="col-xl-7">
         <div class="card">
@@ -137,12 +158,12 @@
                 <div class="tab-content">
                   @foreach($doctrines as $i => $doctrine)
                     <div class="tab-pane {{ $i === 0 ? 'active' : '' }}" id="cp-doc-{{ $i }}" role="tabpanel" aria-labelledby="cp-doc-{{ $i }}-tab">
-                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'showDoctrine' => false])
+                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => false])
                     </div>
                   @endforeach
                 </div>
               @elseif($report->problems !== [])
-                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'showDoctrine' => true])
+                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => true])
               @else
                 <div class="card-body">
                   @if($report->conformantCount > 0)
@@ -375,6 +396,7 @@
     .cp-page > .cp-group:first-child, .cp-doctrines + .tab-content .cp-page > .cp-group:first-child { border-top: 0; }
     .cp-outside { font-weight: 600; margin-top: .125rem; }
     .cp-tip { border-bottom: 1px dotted currentColor; cursor: help; }
+    .cp-short-text { font-family: SFMono-Regular, Consolas, monospace; font-size: .85rem; resize: vertical; }
     .cp-totals { padding: 1rem 1.25rem .5rem; border-bottom: 1px solid rgba(0,0,0,.125); }
     .cp-hangar details > summary { cursor: pointer; min-height: 1.5rem; padding: .125rem 0; }
     .cp-shopping > summary, .cp-accepted > summary { font-size: .8125rem; opacity: .8; }
@@ -407,7 +429,7 @@
         var show = function (text, announce) {
           label.nodeValue = text;
           if (status) { status.textContent = announce; }
-          setTimeout(function () { label.nodeValue = 'Copy'; }, 2000);
+          setTimeout(function () { label.nodeValue = copy.getAttribute('data-label') || 'Copy'; }, 2000);
         };
         // older browsers or plain http: select the name and fall back to execCommand
         var fallback = function () {
@@ -428,6 +450,30 @@
           navigator.clipboard.writeText(name).then(function () { show('Copied', 'Copied ' + name); }, fallback);
         } else {
           fallback();
+        }
+        return;
+      }
+      var shortCopy = target.closest('#cp-short-copy');
+      if (shortCopy) {
+        var box = document.querySelector(shortCopy.getAttribute('data-cp-copy'));
+        var shortLabel = shortCopy.querySelector('span');
+        var shortStatus = document.getElementById('cp-short-status');
+        var shortDone = function (ok) {
+          shortLabel.textContent = ok ? 'Copied' : 'Select and copy';
+          shortStatus.textContent = ok ? 'Copied the list to the clipboard.' : 'Could not copy. The list is selected; press Ctrl+C.';
+          setTimeout(function () { shortLabel.textContent = 'Copy all'; }, 2000);
+        };
+        var shortFallback = function () {
+          box.focus();
+          box.select();
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+          shortDone(ok);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(box.value).then(function () { shortDone(true); }, shortFallback);
+        } else {
+          shortFallback();
         }
         return;
       }

@@ -12,6 +12,8 @@ use Goemktg\Seat\SeatCustomPlugin\Conformance\ShipTreeBuilder;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineStaging;
 use Goemktg\Seat\SeatCustomPlugin\Services\DoctrineSync\DoctrineSync;
+use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\CorpHangarStock;
+use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\Shortfall;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +35,7 @@ class HangarCheckService
     }
 
     /**
-     * @return array{report: HangarReport, names: array<int, string>, syncedAt: ?string, hasOffice: bool, sharedFitIds: list<int>}
+     * @return array{report: HangarReport, names: array<int, string>, syncedAt: ?string, hasOffice: bool, sharedFitIds: list<int>, toGet: array<int, int>, copyText: string}
      */
     public function report(DoctrineStaging $staging): array
     {
@@ -62,13 +64,42 @@ class HangarCheckService
             static fn (int $typeId): bool => isset($hulls[$typeId]),
         );
 
-        $names = $this->sde->names($typeIds);
+        // what is still to get for every fit together: whole ships for the missing count, the lacking parts of
+        // assembled ships, less the loose parts lying in the office (ships count by their fitted modules)
+        $need = Shortfall::needed($report->fits, $report->problems);
+        $toGet = Shortfall::toGet($need, $this->looseStock($staging->corporation_id, $officeIds));
+
+        $names = $this->sde->names(array_values(array_unique(array_merge($typeIds, array_keys($need)))));
         foreach ($compiled as $fit) {
             $names = $fit->names + $names;
         }
 
         return ['report' => $report, 'names' => $names, 'syncedAt' => $syncedAt, 'hasOffice' => $officeIds !== [],
-            'sharedFitIds' => array_keys(DoctrineSync::sharedFits($staging->corporation_id))];
+            'sharedFitIds' => array_keys(DoctrineSync::sharedFits($staging->corporation_id)),
+            'toGet' => $toGet, 'copyText' => Shortfall::copyText($toGet, $names)];
+    }
+
+    /**
+     * Loose stock in every hangar division of the staging's office, containers included; assembled ships are not stock.
+     *
+     * @param  list<int>  $officeIds
+     * @return array<int, int> type id => quantity
+     */
+    private function looseStock(int $corporationId, array $officeIds): array
+    {
+        if ($officeIds === []) {
+            return [];
+        }
+        $ships = $this->sde->allShipTypeIds();
+        $columns = ['item_id', 'type_id', 'quantity', 'location_id', 'is_singleton'];
+
+        return CorpHangarStock::read(
+            DB::table('corporation_assets')->where('corporation_id', $corporationId)->whereIn('location_id', $officeIds)
+                ->where('location_flag', 'like', 'CorpSAG%')->get($columns)->map(static fn ($r): array => (array) $r)->all(),
+            static fn (int $typeId): bool => isset($ships[$typeId]),
+            static fn (array $ids): array => DB::table('corporation_assets')->where('corporation_id', $corporationId)
+                ->whereIn('location_id', $ids)->get($columns)->map(static fn ($r): array => (array) $r)->all(),
+        );
     }
 
     /**
