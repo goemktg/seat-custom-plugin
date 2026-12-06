@@ -31,7 +31,7 @@ Unlike generic SeAT fitting plugins (which check pilot skills against fits), thi
 
 - UI copy: English only.
 - Corp hangar items sit under the corporation office (`OfficeFolder`) at the staging, flags `CorpSAG1..7`.
-- Modules with identical group and dogma attributes count as equivalent.
+- Hangar Check compares by exact type id: a same-stat variant with another type id is a different item and counts as missing. A refit fitted in place of the cargo item (or the reverse) is the same type id and stays an accepted difference.
 - Deleting a fit is a hard delete; created/updated-by is recorded.
 - Within a corporation a fit name is unique per doctrine and per hull, compared ignoring upper and lower case and accents, so each hangar ship is compared with at most one fit.
 - Hangar Check lists what is still to get for all fits together as "name quantity" lines with a one-click copy, and numbers ships that share a fit (place, division, staging, item id tail) so each can be found. Both come from the synced corporation assets; there is no new table or permission.

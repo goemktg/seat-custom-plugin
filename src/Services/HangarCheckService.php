@@ -62,7 +62,7 @@ class HangarCheckService
             $ships,
             $compiled,
             DoctrineFit::targetsAtStaging($staging->id),
-            new FitMatcher($this->sde->equivalence($typeIds)),
+            new FitMatcher(),
             static fn (int $typeId): bool => isset($hulls[$typeId]),
             $order,
             $this->sde->names(array_keys($hulls)),
@@ -108,7 +108,7 @@ class HangarCheckService
 
     /**
      * The type ids a comparison may meet: only what sits in or on the ships, plus the fits,
-     * needs names and equivalence.
+     * needs names.
      *
      * @param  list<\Goemktg\Seat\SeatCustomPlugin\Conformance\ShipSnapshot>  $ships
      * @param  list<CompiledFit>  $compiled
