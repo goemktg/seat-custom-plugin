@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
+ * No longer used: the setting was removed when ships began to be numbered by the number in their name.
+ * The table stays so nothing is lost.
+ *
  * Hangar Check: how ships in a hangar division are put in order to number them, per corporation.
  * No row means the default (type). No foreign key to SeAT's corporation table: SeAT rewrites it on every refresh.
  * MySQL before 8.0.16 does not enforce CHECK; the settings form validates the value too, and the reader

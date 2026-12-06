@@ -379,6 +379,30 @@ final class FitMatcherTest extends TestCase
         $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 2]], $result->loaded);
     }
 
+    public function testRequiredFourLoadedTenIsConformant(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship([], ['loaded' => [self::AMMO => 10]]),
+            [self::fit(1, [], ['cargo' => [self::AMMO => 4]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->extra);
+    }
+
+    public function testAChargeTheFitDoesNotAskForLoadedIsIgnoredNotListedToRemove(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship(['low' => [100 => 1]], ['loaded' => [self::AMMO => 8]]),
+            [self::fit(1, ['low' => [100 => 1]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->extra);
+        $this->assertSame([], $result->loaded, 'not shown as an accepted difference either');
+        $this->assertSame(0, $result->acceptedCount());
+    }
+
     public function testAnotherChargeLoadedDoesNotCountAsTheCargoCharge(): void
     {
         $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);

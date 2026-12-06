@@ -22,6 +22,9 @@
           @if($group['divisions'] !== [])
             <span class="badge badge-light cp-chip cp-num">@foreach($group['divisions'] as $division => $count)@if(! $loop->first) · @endif Div {{ $division }}: {{ $count }}@endforeach</span>
           @endif
+          @if($group['duplicates'] !== [])
+            <span class="badge badge-danger cp-chip" title="More than one ship of this fit carries the same number in its name">{{ count($group['duplicates']) }} duplicate {{ count($group['duplicates']) === 1 ? 'number' : 'numbers' }}</span>
+          @endif
           @if($group['toAdd'] > 0)
             <span class="badge badge-danger cp-chip">{{ $group['toAdd'] }} {{ $group['toAdd'] === 1 ? 'item' : 'items' }} to add</span>
           @endif
@@ -32,11 +35,15 @@
           @php($match = $problem['match'])
           <div class="cp-ship">
             <div class="d-flex flex-wrap align-items-baseline mb-1">
-              <strong class="cp-num mr-2" title="This ship's place among the {{ $problem['inDivision'] }} ships named {{ $fit->name }} in {{ $ship->division !== null ? 'hangar division ' . $ship->division : 'its hangar' }}, counted as the in-game hangar list is sorted">
-                @if($ship->division !== null)Div {{ $ship->division }} · @endif{{ $problem['ordinal'] }}{{ $View::ordinalSuffix($problem['ordinal']) }} of {{ $problem['inDivision'] }}
+              <strong class="cp-num mr-2" title="{{ $problem['number'] !== null ? 'The number in this ship\'s name: ' . $ship->name : 'The name has no number: ' . $ship->name }}">
+                {{ $ship->division !== null ? 'Div ' . $ship->division . ' · ' : '' }}{!! $problem['number'] !== null ? '#' . e($problem['number']) : '<span class="text-muted font-weight-normal">no number</span>' !!}
               </strong>
               @isset($stagingName)<span class="text-muted small mr-2">{{ $stagingName }}</span>@endisset
-              <span class="text-muted small mr-2 w-100">In-game hangar sort: {{ $orderLabel ?? 'type' }}@if(($orderLabel ?? 'type') === 'type') · order within a type is assumed (by ship name)@endif</span>
+              @if($problem['duplicate'] !== null)
+                <span class="badge badge-danger mr-1" title="{{ $problem['duplicate']['count'] }} ships of this fit are numbered #{{ $problem['number'] }}">Duplicate #{{ $problem['number'] }} ({{ $problem['duplicate']['count'] }} ships)</span>
+                <span class="small text-danger mr-2">Found in: {{ $View::placesText($problem['duplicate']['divisions']) }}</span>
+              @endif
+              <span class="text-muted small mr-2 w-100">{{ $problem['number'] !== null ? 'Number from the ship name' : 'Not numbered: the ship name has no "| number" ending' }} ("{{ $ship->name }}")</span>
               @if($match->itemsToAdd() > 0)
                 <span class="badge badge-danger mr-1">{{ $match->itemsToAdd() }} {{ $match->itemsToAdd() === 1 ? 'item' : 'items' }} to add</span>
               @endif
