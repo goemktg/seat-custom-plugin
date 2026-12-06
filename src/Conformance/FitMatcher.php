@@ -10,22 +10,13 @@ namespace Goemktg\Seat\SeatCustomPlugin\Conformance;
  * Fitted modules decide the closest fit; hold shortfalls only break ties, and
  * among perfect matches the fit with more hold requirements wins (fit variants
  * that share modules but differ by fuel or container loadout).
+ *
+ * Items match by exact type id: a same-stat variant with another type id is a
+ * different item. A refit fitted in place of the cargo item, or a fitted module
+ * carried in cargo, is still the same type id and stays accepted.
  */
 final class FitMatcher
 {
-    /** @var \Closure(int, int): bool */
-    private readonly \Closure $equivalent;
-
-    /**
-     * @param  (callable(int, int): bool)|null  $equivalent  true when two different type ids are interchangeable
-     */
-    public function __construct(?callable $equivalent = null)
-    {
-        $this->equivalent = $equivalent !== null
-            ? \Closure::fromCallable($equivalent)
-            : static fn (int $a, int $b): bool => false;
-    }
-
     /**
      * @param  list<CompiledFit>  $candidates
      */
@@ -35,11 +26,11 @@ final class FitMatcher
         $bestKey = null;
         foreach ($candidates as $fit) {
             [$missing, $extra] = $this->slotDiff($ship->slots, $fit->slots);
-            [$cargoMissing, $cargoLeft] = $this->holdShortfall($ship->cargo, $fit->cargo, 'cargo', true);
-            [$containerMissing, $containerLeft] = $this->holdShortfall($ship->container, $fit->container, 'container', true);
+            [$cargoMissing, $cargoLeft] = $this->holdShortfall($ship->cargo, $fit->cargo, 'cargo');
+            [$containerMissing, $containerLeft] = $this->holdShortfall($ship->container, $fit->container, 'container');
             $bayMissing = [];
             foreach ($fit->bays as $bay => $required) {
-                array_push($bayMissing, ...$this->holdShortfall($ship->bays[$bay] ?? [], $required, (string) $bay, false)[0]);
+                array_push($bayMissing, ...$this->holdShortfall($ship->bays[$bay] ?? [], $required, (string) $bay)[0]);
             }
 
             // cargo containers are part of cargo too, so what the fit's containers use there is
@@ -98,17 +89,6 @@ final class FitMatcher
                 }
             }
 
-            foreach ($short as $wantId => $_) {
-                foreach ($over as $haveId => $__) {
-                    if ($short[$wantId] === 0 || $over[$haveId] === 0 || ! ($this->equivalent)($wantId, $haveId)) {
-                        continue;
-                    }
-                    $paired = min($short[$wantId], $over[$haveId]);
-                    $short[$wantId] -= $paired;
-                    $over[$haveId] -= $paired;
-                }
-            }
-
             foreach ($short as $typeId => $count) {
                 if ($count > 0) {
                     $missing[] = ['section' => $section, 'typeId' => (int) $typeId, 'count' => $count];
@@ -125,8 +105,7 @@ final class FitMatcher
     }
 
     /**
-     * Minimum-quantity check: more than required is fine. Exact type ids are
-     * consumed first so one stack never satisfies two requirements.
+     * Minimum-quantity check by exact type id: more than required is fine.
      *
      * Returns the shortfall lines and what is left of the hold after the requirements.
      *
@@ -134,7 +113,7 @@ final class FitMatcher
      * @param  array<int, int>  $required
      * @return array{0: list<array{section: string, typeId: int, count: int}>, 1: array<int, int>}
      */
-    private function holdShortfall(array $actual, array $required, string $section, bool $allowEquivalents): array
+    private function holdShortfall(array $actual, array $required, string $section): array
     {
         $available = $actual;
         $short = [];
@@ -148,19 +127,6 @@ final class FitMatcher
 
         $out = [];
         foreach ($short as $typeId => $left) {
-            if ($allowEquivalents) {
-                foreach ($available as $haveId => $qty) {
-                    if ($left <= 0) {
-                        break;
-                    }
-                    if ($qty <= 0 || $haveId === $typeId || ! ($this->equivalent)($typeId, $haveId)) {
-                        continue;
-                    }
-                    $used = min($left, $qty);
-                    $left -= $used;
-                    $available[$haveId] -= $used;
-                }
-            }
             if ($left > 0) {
                 $out[] = ['section' => $section, 'typeId' => (int) $typeId, 'count' => $left];
             }
@@ -170,8 +136,8 @@ final class FitMatcher
     }
 
     /**
-     * Fills needs from a pool of items found elsewhere on the ship, exact type ids
-     * first, then equivalents. Each covered line keeps the pool item's type id and
+     * Fills needs from a pool of items found elsewhere on the ship, by exact type
+     * id. Each covered line keeps the pool item's type id and
      * the need's section when $needSection, else the pool line's section.
      *
      * @param  list<array{section: string, typeId: int, count: int}>  $needs
@@ -181,30 +147,22 @@ final class FitMatcher
     private function cover(array $needs, array $pool, bool $needSection): array
     {
         $covered = [];
-        foreach ([false, true] as $equivalentPass) {
-            foreach ($needs as $n => $need) {
-                foreach ($pool as $p => $item) {
-                    if ($needs[$n]['count'] === 0) {
-                        break;
-                    }
-                    if ($item['count'] === 0) {
-                        continue;
-                    }
-                    $fits = $equivalentPass
-                        ? $item['typeId'] !== $need['typeId'] && ($this->equivalent)($need['typeId'], $item['typeId'])
-                        : $item['typeId'] === $need['typeId'];
-                    if (! $fits) {
-                        continue;
-                    }
-                    $used = min($needs[$n]['count'], $item['count']);
-                    $needs[$n]['count'] -= $used;
-                    $pool[$p]['count'] -= $used;
-                    $item['count'] -= $used;
-                    $section = $needSection ? $need['section'] : $item['section'];
-                    $key = $section . ':' . $item['typeId'];
-                    $covered[$key] ??= ['section' => $section, 'typeId' => $item['typeId'], 'count' => 0];
-                    $covered[$key]['count'] += $used;
+        foreach ($needs as $n => $need) {
+            foreach ($pool as $p => $item) {
+                if ($needs[$n]['count'] === 0) {
+                    break;
                 }
+                if ($item['count'] === 0 || $item['typeId'] !== $need['typeId']) {
+                    continue;
+                }
+                $used = min($needs[$n]['count'], $item['count']);
+                $needs[$n]['count'] -= $used;
+                $pool[$p]['count'] -= $used;
+                $item['count'] -= $used;
+                $section = $needSection ? $need['section'] : $item['section'];
+                $key = $section . ':' . $item['typeId'];
+                $covered[$key] ??= ['section' => $section, 'typeId' => $item['typeId'], 'count' => 0];
+                $covered[$key]['count'] += $used;
             }
         }
 

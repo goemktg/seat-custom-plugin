@@ -8,17 +8,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Item names, ship hulls and module equivalence from SeAT's SDE tables.
+ * Item names and ship hulls from SeAT's SDE tables.
  */
 class SdeTypes
 {
     private const SHIP_CATEGORY = 6;
-
-    /** techLevel, metaLevel, metaGroupID: differ between otherwise identical variants */
-    private const IGNORED_ATTRIBUTES = [422, 633, 1692];
-
-    /** Corpus X-Type / Core X-Type armor hardeners: same stats, different attribute rows */
-    private const EXPLICIT_PAIRS = [[18933, 18973], [18937, 18975], [18941, 18977], [18945, 18979]];
 
     /**
      * @param  list<string>  $names
@@ -82,52 +76,6 @@ class SdeTypes
             ->pluck('invTypes.typeID')
             ->mapWithKeys(static fn ($id) => [(int) $id => true])
             ->all();
-    }
-
-    /**
-     * Type ids are interchangeable when they share a group and every dogma
-     * attribute except tech/meta level.
-     *
-     * @param  list<int>  $typeIds  every type id the comparison may meet
-     * @return \Closure(int, int): bool
-     */
-    public function equivalence(array $typeIds): \Closure
-    {
-        $typeIds = array_values(array_unique(array_map('intval', $typeIds)));
-        $signatures = [];
-        if ($typeIds !== []) {
-            $groups = DB::table('invTypes')->whereIn('typeID', $typeIds)->pluck('groupID', 'typeID');
-            $attributes = [];
-            $rows = DB::table('dgmTypeAttributes')
-                ->whereIn('typeID', $typeIds)
-                ->whereNotIn('attributeID', self::IGNORED_ATTRIBUTES)
-                ->orderBy('typeID')->orderBy('attributeID')
-                ->get(['typeID', 'attributeID', 'valueInt', 'valueFloat']);
-            foreach ($rows as $row) {
-                $value = $row->valueFloat !== null ? round((float) $row->valueFloat, 10) : (float) $row->valueInt;
-                $attributes[(int) $row->typeID][] = $row->attributeID . '=' . $value;
-            }
-            foreach ($groups as $typeId => $groupId) {
-                // without dogma rows two types cannot be shown equal; never guess
-                if (! empty($attributes[(int) $typeId])) {
-                    $signatures[(int) $typeId] = $groupId . '|' . implode(',', $attributes[(int) $typeId]);
-                }
-            }
-        }
-
-        $pairs = [];
-        foreach (self::EXPLICIT_PAIRS as [$a, $b]) {
-            $pairs[$a . ':' . $b] = true;
-            $pairs[$b . ':' . $a] = true;
-        }
-
-        return static function (int $a, int $b) use ($signatures, $pairs): bool {
-            if ($a === $b || isset($pairs[$a . ':' . $b])) {
-                return true;
-            }
-
-            return isset($signatures[$a], $signatures[$b]) && $signatures[$a] === $signatures[$b];
-        };
     }
 
     /** Hull classes that count as capital ships for My Stock. */

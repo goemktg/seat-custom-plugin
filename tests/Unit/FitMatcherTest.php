@@ -82,16 +82,16 @@ final class FitMatcherTest extends TestCase
         $this->assertEquals([['section' => 'mid', 'typeId' => 100, 'count' => 1]], $result->extra);
     }
 
-    public function testEquivalentVariantsPairOffWithinASection(): void
+    public function testSameStatVariantWithAnotherTypeIdCountsAsAddAndRemove(): void
     {
-        $equivalent = static fn (int $a, int $b): bool => [min($a, $b), max($a, $b)] === [18945, 18979];
-
-        $result = (new FitMatcher($equivalent))->best(
+        $result = (new FitMatcher())->best(
             self::ship(['low' => [18979 => 1]]),
             [self::fit(1, ['low' => [18945 => 1]])],
         );
 
-        $this->assertTrue($result->conformant);
+        $this->assertFalse($result->conformant);
+        $this->assertEquals([['section' => 'low', 'typeId' => 18945, 'count' => 1]], $result->missing);
+        $this->assertEquals([['section' => 'low', 'typeId' => 18979, 'count' => 1]], $result->extra);
     }
 
     public function testCargoContainerAndBayShortfalls(): void
@@ -287,15 +287,27 @@ final class FitMatcherTest extends TestCase
         $this->assertSame([], $result->stowed);
     }
 
-    public function testRefitMatchingHonoursEquivalentTypes(): void
+    public function testRefitOfAnotherTypeIdIsNotTheCargoItem(): void
     {
-        $equivalent = static fn (int $a, int $b): bool => [min($a, $b), max($a, $b)] === [200, 201];
         $fit = self::fit(1, [], ['cargo' => [200 => 1]]);
 
-        $result = (new FitMatcher($equivalent))->best(self::ship(['low' => [201 => 1]]), [$fit]);
+        $result = (new FitMatcher())->best(self::ship(['low' => [201 => 1]]), [$fit]);
 
-        $this->assertTrue($result->conformant);
-        $this->assertEquals([['section' => 'low', 'typeId' => 201, 'count' => 1]], $result->refits);
+        $this->assertFalse($result->conformant);
+        $this->assertSame([], $result->refits);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => 200, 'count' => 1]], $result->cargoMissing);
+        $this->assertEquals([['section' => 'low', 'typeId' => 201, 'count' => 1]], $result->extra);
+    }
+
+    public function testCargoHoldDoesNotAcceptAnotherTypeIdWithTheSameStats(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship([], ['cargo' => [201 => 5]]),
+            [self::fit(1, [], ['cargo' => [200 => 5]])],
+        );
+
+        $this->assertFalse($result->conformant);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => 200, 'count' => 5]], $result->cargoMissing);
     }
 
     public function testNoCandidatesGivesNull(): void
