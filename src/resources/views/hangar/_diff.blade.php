@@ -14,6 +14,11 @@
   }
   $rows = array_replace(array_intersect_key(array_flip(array_keys($labels)), $rows), $rows);
 @endphp
+@php
+  $shownRows = 3;
+  $extraRows = array_slice($rows, $shownRows, null, true);
+  $rows = array_slice($rows, 0, $shownRows, true);
+@endphp
 <dl class="cp-strip mb-0">
   @foreach($rows as $section => $lines)
     <div class="cp-strip-row">
@@ -36,6 +41,27 @@
     </div>
   @endif
 </dl>
+@if($extraRows !== [])
+  <details class="cp-more">
+    <summary>{{ count($extraRows) }} more {{ count($extraRows) === 1 ? 'row' : 'rows' }}</summary>
+    <dl class="cp-strip mb-0 mt-1">
+      @foreach($extraRows as $section => $lines)
+        <div class="cp-strip-row">
+          <dt>{{ $labels[$section] ?? $section }}</dt>
+          <dd>
+            @foreach($lines as $line)
+              <span class="badge cp-chip {{ $line['kind'] === 'miss' ? 'badge-danger' : 'badge-warning' }}">
+                <span aria-hidden="true">{{ $line['kind'] === 'miss' ? '+' : '−' }}</span>
+                <span class="sr-only">{{ $line['kind'] === 'miss' ? 'Add' : 'Remove' }}</span>
+                {{ $names[$line['typeId']] ?? ('Type #' . $line['typeId']) }}@if($line['count'] > 1) ×{{ number_format($line['count']) }}@endif
+              </span>
+            @endforeach
+          </dd>
+        </div>
+      @endforeach
+    </dl>
+  </details>
+@endif
 {{-- Already accepted, nothing to do: folded unless the officer asks to see them --}}
 @if($match->acceptedCount() > 0)
   <details class="cp-accepted">

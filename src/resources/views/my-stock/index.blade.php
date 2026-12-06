@@ -223,7 +223,12 @@
 
       {{-- capital hulls --}}
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Capital hulls <span class="badge badge-secondary">{{ array_sum(array_map(static fn ($c) => $c['assembled'] + $c['packaged'], $capitals)) }}</span></h2></div>
+        <div class="card-header d-flex align-items-center">
+          <h2 class="card-title mr-auto">Capital hulls <span class="badge badge-secondary">{{ array_sum(array_map(static fn ($c) => $c['assembled'] + $c['packaged'], $capitals)) }}</span></h2>
+          @if($capitals !== [])
+            <button type="button" class="btn btn-sm btn-default" data-toggle="modal" data-target="#cp-cap-all"><i class="fas fa-list" aria-hidden="true"></i> View all</button>
+          @endif
+        </div>
         @if($capitals === [])
           <div class="card-body text-muted">None of your characters holds a capital hull.</div>
         @else
@@ -245,6 +250,38 @@
                 </div>
               </div>
             @endforeach
+          </div>
+        @endif
+        @if($capitals !== [])
+          <div class="modal fade" id="cp-cap-all" tabindex="-1" role="dialog" aria-labelledby="cp-cap-all-title" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h3 class="modal-title h5" id="cp-cap-all-title">Capital hulls <span class="badge badge-secondary">{{ count($capitalList) }}</span></h3>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                  <label for="cp-cap-filter" class="sr-only">Filter by hull, ship name, character or place</label>
+                  <input type="search" id="cp-cap-filter" class="form-control form-control-sm mb-2" placeholder="Filter by hull, ship name, character or place">
+                  <div class="table-responsive">
+                    <table class="table table-sm mb-0" id="cp-cap-table">
+                      <thead><tr><th scope="col">Hull</th><th scope="col">Ship name</th><th scope="col">Status</th><th scope="col">Character</th><th scope="col">Location</th></tr></thead>
+                      <tbody>
+                        @foreach($capitalList as $row)
+                          <tr>
+                            <td>{{ $row['hull'] }}@if($row['quantity'] > 1) ×{{ number_format($row['quantity']) }}@endif</td>
+                            <td>{{ $row['name'] }}</td>
+                            <td>{{ $row['assembled'] ? 'Assembled' : 'Packaged' }}</td>
+                            <td>{{ $row['character'] }}</td>
+                            <td>{{ $row['place'] }}</td>
+                          </tr>
+                        @endforeach
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         @endif
         <div class="card-footer small text-muted">Every capital hull your characters hold, packaged or assembled, wherever it lies. Not limited to the systems you count in.</div>
@@ -394,6 +431,18 @@
           } else { fallback(); }
         });
       }
+    })();
+
+    // capital hulls list: filter the rows by what was typed
+    (function () {
+      var box = document.getElementById('cp-cap-filter');
+      if (!box) { return; }
+      box.addEventListener('input', function () {
+        var q = box.value.trim().toLowerCase();
+        document.querySelectorAll('#cp-cap-table tbody tr').forEach(function (row) {
+          row.hidden = q !== '' && row.textContent.toLowerCase().indexOf(q) < 0;
+        });
+      });
     })();
   </script>
 @endpush

@@ -12,26 +12,31 @@
       @foreach($page as $group)
         @php($fit = $group['fit'])
         @php($parts = $View::headingParts($names[$fit->shipTypeId] ?? null, $showDoctrine ? $fit->doctrine : '', $fit->name))
-        <h3 class="cp-group">
-          {{ $fit->name }}
+        <details class="cp-fit" data-cp-fit="{{ $fit->id }}" open>
+        <summary class="cp-group cp-fit-head">
+          <span class="cp-fit-name">{{ $fit->name }}</span>
           <small class="text-muted">
             @foreach($parts as $part){{ $part }} · @endforeach{{ $group['needFix'] }} of {{ $group['named'] }} need fixing
             @if($group['continued'])<span class="font-italic">(continued)</span>@endif
           </small>
-        </h3>
+          @if($group['divisions'] !== [])
+            <span class="badge badge-light cp-chip cp-num">@foreach($group['divisions'] as $division => $count)@if(! $loop->first) · @endif Div {{ $division }}: {{ $count }}@endforeach</span>
+          @endif
+          @if($group['toAdd'] > 0)
+            <span class="badge badge-danger cp-chip">{{ $group['toAdd'] }} {{ $group['toAdd'] === 1 ? 'item' : 'items' }} to add</span>
+          @endif
+        </summary>
+        <div class="cp-fit-body">
         @foreach($group['problems'] as $problem)
           @php($ship = $problem['ship'])
           @php($match = $problem['match'])
           <div class="cp-ship">
             <div class="d-flex flex-wrap align-items-baseline mb-1">
-              <strong class="cp-num mr-2" title="This ship's place among the {{ $problem['ofNamed'] }} ships named {{ $fit->name }}, by hangar division then item id">#{{ $problem['ordinal'] }} / {{ $problem['ofNamed'] }}</strong>
-              @if($ship->division !== null)
-                <span class="text-muted small mr-2">Div {{ $ship->division }}@isset($stagingName) · {{ $stagingName }}@endisset</span>
-              @endif
-              <span class="mr-2">
-                <button type="button" class="btn btn-link btn-sm p-0 align-baseline cp-copy cp-num" data-copy="{{ $ship->itemId }}" data-label="…{{ substr((string) $ship->itemId, -4) }}"><span class="sr-only">Item id </span>…{{ substr((string) $ship->itemId, -4) }}<span class="sr-only"> (copy the full item id)</span></button>
-                <span class="cp-name sr-only">{{ $ship->itemId }}</span>
-              </span>
+              <strong class="cp-num mr-2" title="This ship's place among the {{ $problem['inDivision'] }} ships named {{ $fit->name }} in {{ $ship->division !== null ? 'hangar division ' . $ship->division : 'its hangar' }}, counted as the in-game hangar list is sorted">
+                @if($ship->division !== null)Div {{ $ship->division }} · @endif{{ $problem['ordinal'] }}{{ $View::ordinalSuffix($problem['ordinal']) }} of {{ $problem['inDivision'] }}
+              </strong>
+              @isset($stagingName)<span class="text-muted small mr-2">{{ $stagingName }}</span>@endisset
+              <span class="text-muted small mr-2 w-100">In-game hangar sort: {{ $orderLabel ?? 'type' }}@if(($orderLabel ?? 'type') === 'type') · order within a type is assumed (by ship name)@endif</span>
               @if($match->itemsToAdd() > 0)
                 <span class="badge badge-danger mr-1">{{ $match->itemsToAdd() }} {{ $match->itemsToAdd() === 1 ? 'item' : 'items' }} to add</span>
               @endif
@@ -42,6 +47,8 @@
             @include('custom-plugin::hangar._diff', ['match' => $match, 'names' => $names])
           </div>
         @endforeach
+        </div>
+        </details>
       @endforeach
     </div>
   @endforeach

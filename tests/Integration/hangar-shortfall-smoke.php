@@ -21,6 +21,7 @@ Schema::create('invGroups', function ($t) { $t->integer('groupID')->primary(); $
 Schema::create('invTypes', function ($t) { $t->integer('typeID')->primary(); $t->integer('groupID'); $t->string('typeName'); $t->boolean('published')->default(true); });
 Schema::create('dgmTypeAttributes', function ($t) { $t->integer('typeID'); $t->integer('attributeID'); $t->integer('valueInt')->nullable(); $t->double('valueFloat')->nullable(); });
 Schema::create('corporation_assets', function ($t) { $t->unsignedBigInteger('item_id')->primary(); $t->unsignedBigInteger('corporation_id'); $t->integer('type_id'); $t->integer('quantity'); $t->unsignedBigInteger('location_id'); $t->string('location_type', 20)->default('item'); $t->string('location_flag', 40); $t->boolean('is_singleton'); $t->string('name')->nullable(); $t->timestamp('updated_at')->nullable(); });
+Schema::create('custom_plugin_hangar_settings', function ($t) { $t->unsignedBigInteger('corporation_id')->primary(); $t->string('ship_order', 16)->default('type'); $t->unsignedInteger('updated_by')->nullable(); $t->timestamps(); });
 Schema::create('custom_plugin_doctrine_stagings', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('corporation_id'); $t->unsignedBigInteger('location_id'); $t->string('name'); $t->timestamps(); });
 Schema::create('custom_plugin_doctrine_sources', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('corporation_id'); $t->string('slug', 40); $t->string('name', 100); $t->boolean('following')->default(true); $t->string('upstream_status', 10)->nullable(); $t->unsignedInteger('upstream_version')->nullable(); $t->timestamp('last_checked_at')->nullable(); $t->timestamp('last_changed_at')->nullable(); $t->string('last_error', 255)->nullable(); $t->json('last_report')->nullable(); $t->unsignedInteger('created_by')->nullable(); $t->timestamps(); });
 Schema::create('custom_plugin_doctrine_fits', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('corporation_id'); $t->string('doctrine', 100); $t->string('fit_name', 100); $t->unsignedInteger('ship_type_id'); $t->text('eft'); $t->json('bays')->nullable(); $t->json('container')->nullable(); $t->unsignedSmallInteger('sort_order')->default(0); $t->unsignedBigInteger('source_id')->nullable(); $t->string('sync_state', 20)->nullable(); $t->timestamp('source_missing_at')->nullable(); $t->char('source_eft_hash', 64)->nullable(); $t->unsignedBigInteger('source_shared_id')->nullable(); $t->timestamp('source_synced_at')->nullable(); $t->unsignedInteger('created_by')->nullable(); $t->unsignedInteger('updated_by')->nullable(); $t->timestamps(); $t->foreign('source_id')->references('id')->on('custom_plugin_doctrine_sources')->nullOnDelete(); });
@@ -61,7 +62,8 @@ $report = $result['report'];
 check('still to get is the hull and the DCU, loose parts taken off', $result['toGet'] === [1000 => 2, 2000 => 2], json_encode($result['toGet']));
 check('copy text is one "name quantity" line per item', $result['copyText'] === "Tengu 2\nDamage Control II 2", $result['copyText']);
 check('ready ship is not a problem; two are', array_map(fn ($p) => $p['ship']->itemId, $report->problems) === [12, 13]);
-check('problems carry their place among the 3 named ships', array_map(fn ($p) => [$p['ordinal'], $p['ofNamed']], $report->problems) === [[2, 3], [3, 3]], json_encode(array_map(fn ($p) => [$p['ordinal'], $p['ofNamed']], $report->problems)));
+check('problems carry their place within their division', array_map(fn ($p) => [$p['ordinal'], $p['inDivision']], $report->problems) === [[2, 2], [1, 1]], json_encode(array_map(fn ($p) => [$p['ordinal'], $p['inDivision']], $report->problems)));
+check('the default order is type', $result['order'] === 'type');
 check('names cover everything listed', isset($result['names'][1000], $result['names'][2000]));
 
 DB::table('corporation_assets')->where('corporation_id', $corp)->where('item_id', 900)->delete();
@@ -70,15 +72,29 @@ check('no office: nothing listed and nothing thrown', $none['hasOffice'] === fal
 
 // the views: the fix list row shows number, division, staging and the item id; the page compiles
 $html = view('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'k', 'label' => 'ships to fix',
-    'names' => $result['names'], 'stagingName' => 'Test staging', 'showDoctrine' => true])->render();
-check('row shows #2 / 3 and #3 / 3', str_contains($html, '#2 / 3') && str_contains($html, '#3 / 3'));
-check('row shows division and staging', str_contains($html, 'Div 1 · Test staging') && str_contains($html, 'Div 3 · Test staging'));
-check('row shows the item id tail and carries the full id to copy', str_contains($html, '…12') && str_contains($html, 'data-copy="12"') && str_contains($html, 'data-copy="13"'));
+    'names' => $result['names'], 'stagingName' => 'Test staging', 'orderLabel' => 'type', 'showDoctrine' => true])->render();
+check('row shows the place in its division', str_contains($html, 'Div 1 · 2nd of 2') && str_contains($html, 'Div 3 · 1st of 1'), $html);
+check('row names the sort and the assumption', str_contains($html, 'In-game hangar sort: type') && str_contains($html, 'assumed'));
+check('fit heading folds its ships and sums up the divisions', str_contains($html, 'class="cp-fit"') && str_contains($html, 'data-cp-fit=') && str_contains($html, 'Div 1: 1') && str_contains($html, 'Div 3: 1') && str_contains($html, 'items to add'), $html);
+check('the old #n / total head is gone', ! str_contains($html, '#2 /') && ! str_contains($html, 'data-copy'));
+\Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::saveOrder($corp, 'item_id', null);
+\Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::saveOrder($corp, 'item_id', null); // saving twice is an update
+check('saved order is read back', \Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::order($corp) === 'item_id');
+DB::table('custom_plugin_hangar_settings')->where('corporation_id', $corp)->update(['ship_order' => 'bogus']);
+check('an unknown stored value reads as the default', \Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings::order($corp) === 'type');
 $compiled = app('blade.compiler')->compileString(file_get_contents('/plugin/src/resources/views/hangar/show.blade.php'));
 $tmp = tempnam(sys_get_temp_dir(), 'bl'); file_put_contents($tmp, $compiled);
 exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $code); unlink($tmp);
 check('show.blade.php compiles to valid php', $code === 0, implode(' ', $out));
-check('card has the copy button and the list box', str_contains($compiled, 'cp-short-copy') && str_contains($compiled, 'cp-short-text'));
+check('card has the four tabs and the shared list box', str_contains($compiled, 'cp-short-add') && str_contains($compiled, 'cp-short-remove') && str_contains($compiled, 'cp-short-fit') && str_contains($compiled, '_short_list'));
+check('the old All ships together fold is gone', ! str_contains($compiled, 'All ships together') && ! str_contains($compiled, 'cp-shopping'));
+$list = view('custom-plugin::hangar._short_list', ['id' => 'x', 'text' => "A 1\nB 2", 'label' => 'l'])->render();
+check('list box renders with a copy button', str_contains($list, 'cp-short-copy') && str_contains($list, 'A 1'));
+
+$stockView = app('blade.compiler')->compileString(file_get_contents('/plugin/src/resources/views/my-stock/index.blade.php'));
+$tmp = tempnam(sys_get_temp_dir(), 'bl'); file_put_contents($tmp, $stockView);
+exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out2, $code2); unlink($tmp);
+check('my-stock index compiles to valid php and has the capital hulls list', $code2 === 0 && str_contains($stockView, 'cp-cap-all') && str_contains($stockView, 'cp-cap-table'), implode(' ', $out2));
 
 echo $fail === 0 ? "ALL PASS\n" : "$fail FAILED\n";
 exit($fail === 0 ? 0 : 1);

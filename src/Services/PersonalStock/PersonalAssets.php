@@ -33,7 +33,7 @@ class PersonalAssets
     public function scan(int $userId, array $characterIds, bool $fresh = false): array
     {
         sort($characterIds);
-        $key = sprintf('custom-plugin:my-stock:scan:v1:%d:%s', $userId, sha1(implode(',', $characterIds)));
+        $key = sprintf('custom-plugin:my-stock:scan:v2:%d:%s', $userId, sha1(implode(',', $characterIds)));
         if ($fresh) {
             Cache::forget($key);
         }
@@ -70,7 +70,7 @@ class PersonalAssets
     public function forget(int $userId, array $characterIds): void
     {
         sort($characterIds);
-        Cache::forget(sprintf('custom-plugin:my-stock:scan:v1:%d:%s', $userId, sha1(implode(',', $characterIds))));
+        Cache::forget(sprintf('custom-plugin:my-stock:scan:v2:%d:%s', $userId, sha1(implode(',', $characterIds))));
     }
 
     /**

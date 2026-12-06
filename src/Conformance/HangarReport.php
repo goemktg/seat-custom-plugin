@@ -17,9 +17,10 @@ final class HangarReport
     public const SHARED_TAB = 'Shared';
 
     /**
-     * @param  list<array{ship: ShipSnapshot, match: MatchResult, ordinal: int, ofNamed: int}>  $problems  in fit order, then ship name;
-     *         ordinal counts the fit's named ships, ready ones too, by hangar division then item id, so the number of a
-     *         ship does not move when another ship of the fit is fixed
+     * @param  list<array{ship: ShipSnapshot, match: MatchResult, ordinal: int, inDivision: int}>  $problems  in fit order, then ship name;
+     *         ordinal is the ship's place among the fit's named ships in its hangar division (ready ones too, in the
+     *         chosen ShipOrder), inDivision how many there are, so the number of a ship does not move when another
+     *         ship of the fit is fixed
      * @param  list<ShipSnapshot>  $unmatched  ships with no fit of their name and hull; hinted ones first
      * @param  array<int, string>  $suggestions  unmatched ship item id => exact name of a same-hull fit
      *         that differs only in case or spacing
@@ -39,8 +40,9 @@ final class HangarReport
      * @param  list<CompiledFit>  $fits  ordered as they should be listed
      * @param  array<int, int>  $targets  fit id => target at this staging
      * @param  callable(int): bool  $isShip  whether a type id is a ship hull
+     * @param  array<int, string>  $hullNames  type id => hull type name, for the type order
      */
-    public static function build(array $ships, array $fits, array $targets, FitMatcher $matcher, callable $isShip): self
+    public static function build(array $ships, array $fits, array $targets, FitMatcher $matcher, callable $isShip, string $order = ShipOrder::DEFAULT, array $hullNames = []): self
     {
         $byName = [];
         $byLooseName = [];
@@ -82,9 +84,9 @@ final class HangarReport
             $problems[] = ['ship' => $ship, 'match' => $match];
         }
 
-        $ordinals = self::ordinals($namedShips);
+        $places = self::places($namedShips, $order, $hullNames);
         foreach ($problems as $i => $problem) {
-            $problems[$i] += ['ordinal' => $ordinals[$problem['ship']->itemId], 'ofNamed' => count($namedShips[$problem['match']->fit->id])];
+            $problems[$i] += $places[$problem['ship']->itemId];
         }
 
         // strcmp, not <=>: PHP compares two numeric strings as numbers, which is not a total order
@@ -118,23 +120,39 @@ final class HangarReport
     }
 
     /**
-     * Each named ship's place among the named ships of its fit: hangar division, then item id.
+     * Each named ship's place among the named ships of its fit in the same hangar division.
      *
      * @param  array<int, list<ShipSnapshot>>  $namedShips  fit id => its named ships
-     * @return array<int, int> ship item id => 1-based place
+     * @param  array<int, string>  $hullNames
+     * @return array<int, array{ordinal: int, inDivision: int}> ship item id => 1-based place and the count it is among
      */
-    private static function ordinals(array $namedShips): array
+    private static function places(array $namedShips, string $order, array $hullNames): array
     {
         $out = [];
         foreach ($namedShips as $ships) {
-            usort($ships, static fn (ShipSnapshot $a, ShipSnapshot $b): int => ($a->division ?? PHP_INT_MAX) <=> ($b->division ?? PHP_INT_MAX)
-                ?: $a->itemId <=> $b->itemId);
-            foreach ($ships as $i => $ship) {
-                $out[$ship->itemId] = $i + 1;
+            $byDivision = [];
+            foreach ($ships as $ship) {
+                $byDivision[$ship->division ?? 0][] = $ship;
+            }
+            foreach ($byDivision as $inDivision) {
+                usort($inDivision, static fn (ShipSnapshot $a, ShipSnapshot $b): int => ShipOrder::compare($a, $b, $order, $hullNames));
+                foreach ($inDivision as $i => $ship) {
+                    $out[$ship->itemId] = ['ordinal' => $i + 1, 'inDivision' => count($inDivision)];
+                }
             }
         }
 
         return $out;
+    }
+
+    /** 1 -> "st", 2 -> "nd", 3 -> "rd", 11 -> "th" */
+    public static function ordinalSuffix(int $n): string
+    {
+        if (in_array($n % 100, [11, 12, 13], true)) {
+            return 'th';
+        }
+
+        return match ($n % 10) {1 => 'st', 2 => 'nd', 3 => 'rd', default => 'th'};
     }
 
     public function shortFitCount(): int
@@ -192,12 +210,34 @@ final class HangarReport
     }
 
     /**
+     * What a fit's heading sums up over all its ships to fix.
+     *
+     * @param  list<array{ship: ShipSnapshot, match: MatchResult}>  $problems
+     * @return array{0: array<int, int>, 1: int} ships to fix per division (no-division ships left out, divisions ascending) and items to add
+     */
+    private static function groupFacts(array $problems): array
+    {
+        $divisions = [];
+        $toAdd = 0;
+        foreach ($problems as $problem) {
+            $division = $problem['ship']->division;
+            if ($division !== null) {
+                $divisions[$division] = ($divisions[$division] ?? 0) + 1;
+            }
+            $toAdd += $problem['match']->itemsToAdd();
+        }
+        ksort($divisions);
+
+        return [$divisions, $toAdd];
+    }
+
+    /**
      * Fit groups cut into pages of at most $perPage ships. A group cut at a page
      * end carries on at the top of the next page, marked as continued.
      *
      * @param  list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>}>  $groups
-     * @return non-empty-list<list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>, continued: bool, needFix: int}>>
-     *         needFix counts the whole group, not just this page's piece
+     * @return non-empty-list<list<array{fit: CompiledFit, named: int, problems: list<array{ship: ShipSnapshot, match: MatchResult}>, continued: bool, needFix: int, divisions: array<int, int>, toAdd: int}>>
+     *         needFix, divisions (division => ships to fix) and toAdd (items to add) count the whole group, not just this page's piece
      */
     public static function pages(array $groups, int $perPage): array
     {
@@ -208,6 +248,7 @@ final class HangarReport
             $continued = false;
             $problems = $group['problems'];
             $group['needFix'] = count($problems);
+            [$group['divisions'], $group['toAdd']] = self::groupFacts($problems);
             while ($problems !== []) {
                 if ($room === 0) {
                     $pages[] = [];

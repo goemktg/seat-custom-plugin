@@ -214,6 +214,7 @@ class PersonalStockService
             'stockKinds' => count($stock),
             'corpHangar' => $corpHangar,
             'capitals' => $this->capitalRows($capitals, $names, $systemNames, $placeNames),
+            'capitalList' => $this->capitalList($scan->capitalItems, $names, $systemNames, $placeNames, $chars['names']),
             'unknownPlaceItems' => $scan->unknownPlaceItems,
             'countedShips' => count($ships),
             'allShips' => count($scan->ships),
@@ -297,6 +298,39 @@ class PersonalStockService
             'stock' => $this->assets->corporationHangar($settings['corporationId'], $settings['locationId'], $settings['division'], $fresh)];
     }
 
+    private static function placeLabel(int $locationId, ?int $systemId, array $systemNames, array $placeNames): string
+    {
+        $system = $systemId === null ? null : ($systemNames[$systemId] ?? null);
+
+        return $systemId === $locationId
+            ? 'In space · ' . ($system ?? 'System #' . $locationId)
+            : ($placeNames[$locationId] ?? ('Location #' . $locationId)) . ($system !== null && ! str_contains((string) ($placeNames[$locationId] ?? ''), $system) ? ' · ' . $system : '');
+    }
+
+    /**
+     * Every capital hull of the account's characters, one row each, for the "View all" list.
+     *
+     * @param  list<array{itemId: int, typeId: int, locationId: int, systemId: ?int, characterId: int, name: ?string, assembled: bool, quantity: int}>  $items
+     * @param  array<int, string>  $characterNames  only the characters still linked to the account
+     * @return list<array{hull: string, name: ?string, assembled: bool, quantity: int, character: string, place: string}>
+     */
+    private function capitalList(array $items, array $names, array $systemNames, array $placeNames, array $characterNames): array
+    {
+        $rows = [];
+        foreach ($items as $item) {
+            $rows[] = [
+                'hull' => $names[$item['typeId']] ?? ('Type #' . $item['typeId']),
+                'name' => $item['name'], 'assembled' => $item['assembled'], 'quantity' => $item['quantity'],
+                'character' => $characterNames[$item['characterId']] ?? ('Character #' . $item['characterId']),
+                'place' => self::placeLabel($item['locationId'], $item['systemId'], $systemNames, $placeNames),
+            ];
+        }
+        usort($rows, static fn (array $a, array $b): int => strcasecmp($a['hull'], $b['hull']) ?: strcasecmp($a['place'], $b['place'])
+            ?: strcasecmp($a['character'], $b['character']) ?: strcasecmp((string) $a['name'], (string) $b['name']));
+
+        return $rows;
+    }
+
     /**
      * @param  list<array{typeId: int, locationId: int, systemId: ?int, assembled: int, packaged: int}>  $capitals
      * @return list<array{typeId: int, name: string, assembled: int, packaged: int, places: list<array{label: string, assembled: int, packaged: int}>}>
@@ -308,10 +342,7 @@ class PersonalStockService
             $byType[$row['typeId']] ??= ['typeId' => $row['typeId'], 'name' => $names[$row['typeId']] ?? ('Type #' . $row['typeId']), 'assembled' => 0, 'packaged' => 0, 'places' => []];
             $byType[$row['typeId']]['assembled'] += $row['assembled'];
             $byType[$row['typeId']]['packaged'] += $row['packaged'];
-            $system = $row['systemId'] === null ? null : ($systemNames[$row['systemId']] ?? null);
-            $label = $row['systemId'] === $row['locationId']
-                ? 'In space · ' . ($system ?? 'System #' . $row['locationId'])
-                : ($placeNames[$row['locationId']] ?? ('Location #' . $row['locationId'])) . ($system !== null && ! str_contains((string) ($placeNames[$row['locationId']] ?? ''), $system) ? ' · ' . $system : '');
+            $label = self::placeLabel($row['locationId'], $row['systemId'], $systemNames, $placeNames);
             $byType[$row['typeId']]['places'][] = ['label' => $label, 'assembled' => $row['assembled'], 'packaged' => $row['packaged']];
         }
         usort($byType, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
