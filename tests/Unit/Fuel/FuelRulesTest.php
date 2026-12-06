@@ -133,4 +133,52 @@ final class FuelRulesTest extends TestCase
             static fn (array $ids): array => array_values(array_intersect_key($items, array_flip($ids))));
         self::assertCount(1, $r);
     }
+
+    public function test_a_drill_with_fewer_days_needs_less(): void
+    {
+        $d = FuelRules::drill(self::NOW - 10, self::NOW, 30);
+        self::assertSame((int) ceil(7500 * 30 / 61), $d['blocksToAdd']);
+        self::assertSame((int) ceil(310000 * 30 / 61), $d['gasToAdd']);
+        // 30 days left is already the target
+        self::assertSame(0, FuelRules::drill(self::NOW + 30 * 86400, self::NOW, 30)['blocksToAdd']);
+    }
+
+    public function test_a_drill_with_more_days_needs_more_than_the_unit(): void
+    {
+        $d = FuelRules::drill(self::NOW - 10, self::NOW, 122);
+        self::assertSame(15000, $d['blocksToAdd']);
+        self::assertSame(620000, $d['gasToAdd']);
+    }
+
+    public function test_the_default_days_change_nothing(): void
+    {
+        self::assertSame(FuelRules::drill(self::NOW + 10 * 86400, self::NOW), FuelRules::drill(self::NOW + 10 * 86400, self::NOW, 61));
+    }
+
+    public function test_a_structure_fills_to_the_chosen_days(): void
+    {
+        // 240 blocks over 48 hours = 5 an hour
+        $expires = self::NOW + 48 * 3600;
+        $s = FuelRules::structure($expires, 240, self::NOW, null, 30);
+        self::assertSame(5 * 24 * 30, $s['target']);
+        self::assertSame(5 * 24 * 30 - 240, $s['blocksToAdd']);
+        self::assertSame(5 * 24 * 61, FuelRules::structure($expires, 240, self::NOW)['target']);
+    }
+
+    public function test_stock_targets_follow_the_drill_days(): void
+    {
+        self::assertSame(2 * (2 * 7500 + 100), FuelRules::blockStockTarget(2, 100));
+        self::assertSame(2 * (2 * 15000 + 100), FuelRules::blockStockTarget(2, 100, 122));
+        self::assertSame(2 * 2 * 620000, FuelRules::gasStockTarget(2, 122));
+        self::assertSame(0, FuelRules::gasStockTarget(0, 30));
+    }
+
+    public function test_days_must_be_between_one_and_365(): void
+    {
+        self::assertFalse(FuelRules::validDays(0));
+        self::assertTrue(FuelRules::validDays(1));
+        self::assertTrue(FuelRules::validDays(365));
+        self::assertFalse(FuelRules::validDays(366));
+        self::assertFalse(FuelRules::validDays(-5));
+    }
 }

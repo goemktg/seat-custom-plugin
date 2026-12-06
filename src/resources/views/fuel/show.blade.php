@@ -83,10 +83,11 @@
       </div>
       @if($row['blocks'] !== null)
         <div class="card-footer small">
-          Stock here:
+          Stock here (current / target):
           @foreach([['Fuel blocks', $row['blocks']], ['Magmatic gas', $row['gas']]] as [$label, $item])
             <span class="mr-3">{{ $label }} <span class="badge badge-{{ $badge[$item['status']] }}">{{ $n($item['current']) }} / {{ $n($item['target']) }}</span></span>
           @endforeach
+          <span class="text-muted d-block">Target: refilling every structure here to {{ $settings['drillDays'] }} days (drills) / {{ $settings['structureDays'] }} days (others), twice over. A target of 0 means no drills here and the fuel use of the other structures is not known yet.</span>
         </div>
       @elseif($row['source'] === 'corporation')
         <div class="card-footer small text-muted">Stock in the corporation hangars needs SeAT's corporation asset permission.</div>
@@ -101,7 +102,7 @@
         @foreach([['Fuel blocks', $reserve['blocks']], ['Magmatic gas', $reserve['gas']]] as [$label, $item])
           <span class="mr-3">{{ $label }} <span class="badge badge-{{ $badge[$item['status']] }}">{{ $n($item['current']) }} / {{ $n($item['target']) }}</span></span>
         @endforeach
-        <span class="text-muted">Target: the fuel for all drills and structures, twice over.</span>
+        <span class="text-muted">Target: the fuel for all drills and structures at the chosen days, twice over.</span>
       </div>
     </div>
   @endif
@@ -112,6 +113,20 @@
       <form method="post" action="{{ route('custom-plugin.fuel.settings', $corporation->corporation_id) }}">
         @csrf
         <div class="card-body">
+          <div class="form-row">
+            @foreach([['drill_days', 'drillDays', 'Days of fuel to fill to · Metenox drills'], ['structure_days', 'structureDays', 'Days of fuel to fill to · other structures']] as [$field, $key, $label])
+              <div class="form-group col-md-6">
+                <label for="{{ $field }}">{{ $label }}</label>
+                <div class="input-group">
+                  <input id="{{ $field }}" name="{{ $field }}" type="number" step="1" min="{{ $minDays }}" max="{{ $maxDays }}" required
+                    class="form-control @error($field) is-invalid @enderror" value="{{ old($field, $settings[$key]) }}">
+                  <div class="input-group-append"><span class="input-group-text">days</span></div>
+                </div>
+                <small class="text-muted">{{ $minDays }} to {{ $maxDays }}. 61 days is about 2 months.</small>
+                @error($field)<div class="text-danger small">{{ $message }}</div>@enderror
+              </div>
+            @endforeach
+          </div>
           <div class="form-group">
             <label for="reserve">Reserve place</label>
             <select id="reserve" name="reserve" class="form-control">

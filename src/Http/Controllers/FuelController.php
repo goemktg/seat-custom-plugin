@@ -5,6 +5,7 @@ namespace Goemktg\Seat\SeatCustomPlugin\Http\Controllers;
 use Goemktg\Seat\SeatCustomPlugin\Services\CorporationAccess;
 use Goemktg\Seat\SeatCustomPlugin\Services\Fuel\FuelService;
 use Goemktg\Seat\SeatCustomPlugin\Services\Locations;
+use Goemktg\Seat\SeatCustomPlugin\Support\Fuel\FuelRules;
 use Goemktg\Seat\SeatCustomPlugin\Services\PersonalStock\PersonalStockService;
 use Goemktg\Seat\SeatCustomPlugin\Support\LastCorporation;
 use Illuminate\Http\Request;
@@ -53,6 +54,8 @@ class FuelController extends Controller
             'reserveChoices' => $canAssets ? app(Locations::class)->officeLocations((int) $corporation->corporation_id) : [],
             'systemChoices' => app(Locations::class)->systemNames($service->systemChoiceIds((int) $corporation->corporation_id)),
             'maxSystems' => FuelService::MAX_SYSTEMS,
+            'minDays' => FuelRules::MIN_DAYS,
+            'maxDays' => FuelRules::MAX_DAYS,
         ]);
     }
 
@@ -77,6 +80,8 @@ class FuelController extends Controller
         abort_unless(Gate::allows(CorporationAccess::ASSET_ABILITY, $corporation), 403);
         $data = $request->validate([
             'reserve' => ['nullable', 'integer', 'min:1'],
+            'drill_days' => ['required', 'integer', 'between:' . FuelRules::MIN_DAYS . ',' . FuelRules::MAX_DAYS],
+            'structure_days' => ['required', 'integer', 'between:' . FuelRules::MIN_DAYS . ',' . FuelRules::MAX_DAYS],
             'systems' => ['nullable', 'array', 'max:' . FuelService::MAX_SYSTEMS],
             'systems.*' => ['integer', 'min:1'],
         ]);
@@ -94,7 +99,7 @@ class FuelController extends Controller
             }
             $ids[(int) $id] = (int) $id;
         }
-        $service->saveSettings((int) $corporation->corporation_id, $reserve, array_values($ids), (int) $request->user()->id);
+        $service->saveSettings((int) $corporation->corporation_id, $reserve, array_values($ids), (int) $request->user()->id, (int) $data['drill_days'], (int) $data['structure_days']);
 
         return redirect()->route('custom-plugin.fuel.show', $corporation->corporation_id)->with('success', 'Saved the fuel settings.');
     }

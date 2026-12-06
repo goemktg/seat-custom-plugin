@@ -23,13 +23,15 @@ class FuelService
     {
     }
 
-    /** @return array{reserveLocationId: ?int, systems: list<int>} */
+    /** @return array{reserveLocationId: ?int, systems: list<int>, drillDays: int, structureDays: int} */
     public function settings(int $corporationId): array
     {
         $row = DB::table('custom_plugin_fuel_settings')->where('corporation_id', $corporationId)->first();
 
         return [
             'reserveLocationId' => $row?->reserve_location_id === null ? null : (int) $row->reserve_location_id,
+            'drillDays' => (int) ($row->drill_days ?? FuelRules::TARGET_DAYS),
+            'structureDays' => (int) ($row->structure_days ?? FuelRules::TARGET_DAYS),
             'systems' => DB::table('custom_plugin_fuel_stock_systems')->where('corporation_id', $corporationId)
                 ->orderBy('system_id')->pluck('system_id')->map(static fn ($id): int => (int) $id)->all(),
         ];
@@ -82,8 +84,8 @@ class FuelService
             $row = ['structureId' => $sid, 'name' => $names[$sid] ?? ('Structure #' . $sid), 'typeId' => (int) $s->type_id,
                 'expires' => $expires === null ? null : gmdate('Y-m-d H:i', $expires), 'isDrill' => $isDrill];
             $row += $isDrill
-                ? FuelRules::drill($expires, $now)
-                : FuelRules::structure($expires, $bayAge ? ($bays[$sid] ?? 0) : null, $now, $assetsAt);
+                ? FuelRules::drill($expires, $now, $settings['drillDays'])
+                : FuelRules::structure($expires, $bayAge ? ($bays[$sid] ?? 0) : null, $now, $assetsAt, $settings['structureDays']);
             $row['mark'] = null;
             if ($marks->has($sid)) {
                 $m = $marks[$sid];
@@ -116,8 +118,8 @@ class FuelService
                 'systemId' => $systemId, 'system' => $systemNames[$systemId] ?? ('System #' . $systemId),
                 'drills' => $drills, 'structures' => count($list) - $drills, 'details' => $list,
                 'source' => in_array($systemId, $settings['systems'], true) ? 'corporation' : 'you',
-                'blocks' => $have === null ? null : FuelRules::stockItem($have['blocks'], FuelRules::blockStockTarget($drills, $other)),
-                'gas' => $have === null ? null : FuelRules::stockItem($have['gas'], FuelRules::gasStockTarget($drills)),
+                'blocks' => $have === null ? null : FuelRules::stockItem($have['blocks'], FuelRules::blockStockTarget($drills, $other, $settings['drillDays'])),
+                'gas' => $have === null ? null : FuelRules::stockItem($have['gas'], FuelRules::gasStockTarget($drills, $settings['drillDays'])),
                 'needsResupply' => count(array_filter($list, static fn (array $r): bool => $r['needsResupply'])) > 0,
             ];
         }
@@ -127,8 +129,8 @@ class FuelService
         if ($counts['reserve'] !== null) {
             $reserve = [
                 'location' => $this->locations->names([$settings['reserveLocationId']])[$settings['reserveLocationId']] ?? '',
-                'blocks' => FuelRules::stockItem($counts['reserve']['blocks'], FuelRules::blockStockTarget($totalDrills, $totalOther)),
-                'gas' => FuelRules::stockItem($counts['reserve']['gas'], FuelRules::gasStockTarget($totalDrills)),
+                'blocks' => FuelRules::stockItem($counts['reserve']['blocks'], FuelRules::blockStockTarget($totalDrills, $totalOther, $settings['drillDays'])),
+                'gas' => FuelRules::stockItem($counts['reserve']['gas'], FuelRules::gasStockTarget($totalDrills, $settings['drillDays'])),
             ];
         }
 
@@ -142,7 +144,7 @@ class FuelService
     }
 
     /**
-     * @param  array{reserveLocationId: ?int, systems: list<int>}  $settings
+     * @param  array{reserveLocationId: ?int, systems: list<int>, drillDays: int, structureDays: int}  $settings
      * @param  list<int>  $characterIds
      * @param  list<int>  $systemIds  systems that have structures
      * @return array{systems: array<int, array{blocks: int, gas: int}>, reserve: ?array{blocks: int, gas: int}}
@@ -292,14 +294,17 @@ class FuelService
      *
      * @param  list<int>  $systemIds
      */
-    public function saveSettings(int $corporationId, ?int $reserveLocationId, array $systemIds, int $userId): void
+    public function saveSettings(int $corporationId, ?int $reserveLocationId, array $systemIds, int $userId, int $drillDays = FuelRules::TARGET_DAYS, int $structureDays = FuelRules::TARGET_DAYS): void
     {
+        if (! FuelRules::validDays($drillDays) || ! FuelRules::validDays($structureDays)) {
+            throw new \InvalidArgumentException('Days of fuel must be between ' . FuelRules::MIN_DAYS . ' and ' . FuelRules::MAX_DAYS . '.');
+        }
         $systemIds = array_values(array_unique(array_filter($systemIds, static fn (int $id): bool => $id > 0)));
-        DB::transaction(function () use ($corporationId, $reserveLocationId, $systemIds, $userId): void {
+        DB::transaction(function () use ($corporationId, $reserveLocationId, $systemIds, $userId, $drillDays, $structureDays): void {
             DB::table('custom_plugin_fuel_settings')->insertOrIgnore(['corporation_id' => $corporationId, 'created_at' => gmdate('Y-m-d H:i:s'), 'updated_at' => gmdate('Y-m-d H:i:s')]);
             DB::table('custom_plugin_fuel_settings')->where('corporation_id', $corporationId)->lockForUpdate()->first();
             DB::table('custom_plugin_fuel_settings')->where('corporation_id', $corporationId)
-                ->update(['reserve_location_id' => $reserveLocationId, 'updated_by' => $userId, 'updated_at' => gmdate('Y-m-d H:i:s')]);
+                ->update(['reserve_location_id' => $reserveLocationId, 'drill_days' => $drillDays, 'structure_days' => $structureDays, 'updated_by' => $userId, 'updated_at' => gmdate('Y-m-d H:i:s')]);
             DB::table('custom_plugin_fuel_stock_systems')->where('corporation_id', $corporationId)->delete();
             foreach ($systemIds as $id) {
                 DB::table('custom_plugin_fuel_stock_systems')->insert(['corporation_id' => $corporationId, 'system_id' => $id]);

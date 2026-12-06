@@ -31,6 +31,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\Schema;
 
 $capsule = new Capsule();
 $capsule->addConnection([
@@ -72,6 +73,7 @@ function refuses(callable $do): bool
 $file = __DIR__ . '/../../src/database/migrations/2026_12_06_000001_create_custom_plugin_fuel_tables.php';
 /** @var Migration $migration */
 $migration = require $file;
+$days = require __DIR__ . '/../../src/database/migrations/2026_12_06_000002_add_days_to_custom_plugin_fuel_settings.php';
 
 DB::statement('SET FOREIGN_KEY_CHECKS = 0');
 foreach (['custom_plugin_fuel_marks', 'custom_plugin_fuel_stock_systems', 'custom_plugin_fuel_settings', 'users', 'corporation_structures', 'corporation_assets',
@@ -89,8 +91,31 @@ DB::statement('CREATE TABLE staStations (stationID BIGINT UNSIGNED PRIMARY KEY, 
 DB::statement('CREATE TABLE solar_systems (system_id INT PRIMARY KEY, name VARCHAR(100))');
 
 $migration->up();
+$days->up();
 $migration->up();
-check('the migration runs again without error', true);
+$days->up();
+check('the migrations run again without error', true);
+check('days default to 61', (function (): bool {
+    DB::table('custom_plugin_fuel_settings')->insert(['corporation_id' => 9]);
+    $r = DB::table('custom_plugin_fuel_settings')->where('corporation_id', 9)->first();
+    DB::table('custom_plugin_fuel_settings')->where('corporation_id', 9)->delete();
+    return (int) $r->drill_days === 61 && (int) $r->structure_days === 61;
+})());
+foreach ([['drill_days', 0], ['drill_days', 366], ['structure_days', 0], ['structure_days', 366]] as [$col, $val]) {
+    check("$col of $val is refused", refuses(fn () => DB::table('custom_plugin_fuel_settings')->insert(['corporation_id' => 9, $col => $val])));
+}
+check('1 and 365 are accepted', ! refuses(fn () => DB::table('custom_plugin_fuel_settings')->insert(['corporation_id' => 9, 'drill_days' => 1, 'structure_days' => 365])));
+DB::table('custom_plugin_fuel_settings')->where('corporation_id', 9)->delete();
+$days->down();
+check('down removes both columns', ! Schema::hasColumn('custom_plugin_fuel_settings', 'drill_days') && ! Schema::hasColumn('custom_plugin_fuel_settings', 'structure_days'));
+$days->down();
+DB::table('custom_plugin_fuel_settings')->insert(['corporation_id' => 9]);
+$days->up();
+check('up after down fills existing rows with 61', (int) DB::table('custom_plugin_fuel_settings')->where('corporation_id', 9)->value('drill_days') === 61);
+DB::table('custom_plugin_fuel_settings')->where('corporation_id', 9)->delete();
+DB::statement('ALTER TABLE custom_plugin_fuel_settings DROP COLUMN structure_days');
+$days->up();
+check('a stopped run of the days migration is completed', Schema::hasColumn('custom_plugin_fuel_settings', 'structure_days'));
 DB::statement('ALTER TABLE custom_plugin_fuel_marks DROP CONSTRAINT cp_fuel_marks_structure_check');
 $migration->up();
 check('a stopped run is completed by running again', refuses(fn () => DB::table('custom_plugin_fuel_marks')
@@ -169,7 +194,23 @@ $svc->view($corp, [301], true, $NOW);
 check('a mark older than two days is cleared when the page opens', DB::table('custom_plugin_fuel_marks')->where('structure_id', 9002)->count() === 0);
 
 $svc->saveSettings($corp, null, [200, 100, 200], 1);
-check('saving the settings replaces the list and drops duplicates', $svc->settings($corp) === ['reserveLocationId' => null, 'systems' => [100, 200]]);
+check('saving the settings replaces the list and drops duplicates', $svc->settings($corp) == ['reserveLocationId' => null, 'systems' => [100, 200], 'drillDays' => 61, 'structureDays' => 61]);
+$beforeDrill = array_column($svc->view($corp, [], true, $NOW)['rows'], null, 'system')['Alpha']['details'];
+$svc->saveSettings($corp, null, [100], 1, 30, 90);
+check('the days are saved and read back', $svc->settings($corp)['drillDays'] === 30 && $svc->settings($corp)['structureDays'] === 90);
+$afterRow = array_column($svc->view($corp, [], true, $NOW)['rows'], null, 'system')['Alpha'];
+$byId = array_column($afterRow['details'], null, 'structureId');
+$beforeById = array_column($beforeDrill, null, 'structureId');
+check('fewer drill days ask for less fuel', $byId[9001]['blocksToAdd'] < $beforeById[9001]['blocksToAdd'] && $byId[9001]['blocksToAdd'] === (int) ceil(7500 * (30 - $byId[9001]['remainingDays']) / 61));
+check('more structure days ask for more fuel', $byId[9002]['target'] > $beforeById[9002]['target'] || $beforeById[9002]['burnUnknown']);
+check('a day count out of range is not saved', (function () use ($svc, $corp): bool {
+    try {
+        $svc->saveSettings($corp, null, [100], 1, 0, 90);
+    } catch (\InvalidArgumentException) {
+        return $svc->settings($corp)['drillDays'] === 30;
+    }
+    return false;
+})());
 
 echo $failed === 0 ? "all passed\n" : "$failed FAILED\n";
 exit($failed === 0 ? 0 : 1);

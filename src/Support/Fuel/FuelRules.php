@@ -15,7 +15,10 @@ final class FuelRules
     public const METENOX_TYPE_ID = 81826;
     public const BLOCKS_PER_DRILL = 7500;
     public const GAS_PER_DRILL = 310000;
+    /** Default days of fuel to fill to; the corporation can choose its own (same value as the column default in the migration). */
     public const TARGET_DAYS = 61;
+    public const MIN_DAYS = 1;
+    public const MAX_DAYS = 365;
     public const RESUPPLY_DAYS = 7;
     /** Stock to keep is this many times what one refill needs. */
     public const STOCK_FACTOR = 2;
@@ -28,15 +31,16 @@ final class FuelRules
      *
      * @return array{remainingDays: float, needsResupply: bool, blocksToAdd: int, gasToAdd: int}
      */
-    public static function drill(?int $expires, int $now): array
+    public static function drill(?int $expires, int $now, int $targetDays = self::TARGET_DAYS): array
     {
         $remaining = max(0.0, (float) (($expires ?? $now) - $now));
-        $target = self::TARGET_DAYS * 86400.0;
+        $target = $targetDays * 86400.0;
         $missing = max(0.0, $target - $remaining);
         if ($missing < 1.0) {
             $missing = 0.0;
         }
-        $ratio = min(1.0, $missing / $target);
+        // the unit amounts cover the default days; other targets scale with the missing time
+        $ratio = $missing / (self::TARGET_DAYS * 86400.0);
 
         return [
             'remainingDays' => $remaining / 86400.0,
@@ -53,7 +57,7 @@ final class FuelRules
      * @param  ?int  $countedAt  when the bay was counted (unix), null = now
      * @return array{remainingDays: float, needsResupply: bool, burnUnknown: bool, bayKnown: bool, burnPerHour: ?float, current: int, target: int, blocksToAdd: int}
      */
-    public static function structure(?int $expires, ?int $bayBlocks, int $now, ?int $countedAt = null): array
+    public static function structure(?int $expires, ?int $bayBlocks, int $now, ?int $countedAt = null, int $targetDays = self::TARGET_DAYS): array
     {
         $countedAt = $countedAt === null ? $now : min($countedAt, $now);
         $remaining = max(0.0, (float) (($expires ?? $now) - $now));
@@ -61,7 +65,7 @@ final class FuelRules
         $hours = $atCount > 0 ? (int) ceil($atCount / 3600.0 - 1e-6) : 0;
         $current = (int) ($bayBlocks ?? 0);
         $burn = $bayBlocks !== null && $current > 0 && $hours > 0 ? round($current / $hours, 4) : null;
-        $target = $burn !== null ? (int) ceil(round($burn * 24 * self::TARGET_DAYS, 6)) : 0;
+        $target = $burn !== null ? (int) ceil(round($burn * 24 * $targetDays, 6)) : 0;
 
         return [
             'remainingDays' => $remaining / 86400.0,
@@ -100,13 +104,24 @@ final class FuelRules
     }
 
     /** Target stock for fuel blocks: what one refill of the drills and the other structures needs, times the factor. */
-    public static function blockStockTarget(int $drills, int $otherStructureBlocks): int
+    public static function blockStockTarget(int $drills, int $otherStructureBlocks, int $drillDays = self::TARGET_DAYS): int
     {
-        return ($drills * self::BLOCKS_PER_DRILL + $otherStructureBlocks) * self::STOCK_FACTOR;
+        return ($drills * self::drillAmount(self::BLOCKS_PER_DRILL, $drillDays) + $otherStructureBlocks) * self::STOCK_FACTOR;
     }
 
-    public static function gasStockTarget(int $drills): int
+    public static function gasStockTarget(int $drills, int $drillDays = self::TARGET_DAYS): int
     {
-        return $drills * self::GAS_PER_DRILL * self::STOCK_FACTOR;
+        return $drills * self::drillAmount(self::GAS_PER_DRILL, $drillDays) * self::STOCK_FACTOR;
+    }
+
+    /** One drill's fill for the chosen days; the unit amounts are for the default days. */
+    private static function drillAmount(int $unit, int $days): int
+    {
+        return (int) ceil(round($unit * $days / self::TARGET_DAYS, 6));
+    }
+
+    public static function validDays(int $days): bool
+    {
+        return $days >= self::MIN_DAYS && $days <= self::MAX_DAYS;
     }
 }
