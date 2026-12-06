@@ -62,7 +62,7 @@ class HangarCheckService
             $ships,
             $compiled,
             DoctrineFit::targetsAtStaging($staging->id),
-            new FitMatcher(),
+            new FitMatcher($this->sde->rigTiers(self::rigTypeIdsOf($ships, $compiled))),
             static fn (int $typeId): bool => isset($hulls[$typeId]),
             $order,
             $this->sde->names(array_keys($hulls)),
@@ -122,7 +122,7 @@ class HangarCheckService
             foreach ($ship->slots as $types) {
                 array_push($typeIds, ...array_keys($types));
             }
-            array_push($typeIds, ...array_keys($ship->cargo), ...array_keys($ship->container));
+            array_push($typeIds, ...array_keys($ship->cargo), ...array_keys($ship->container), ...array_keys($ship->loaded));
             foreach ($ship->bays as $types) {
                 array_push($typeIds, ...array_keys($types));
             }
@@ -132,6 +132,26 @@ class HangarCheckService
                 array_push($typeIds, ...array_keys($types));
             }
             array_push($typeIds, ...array_keys($fit->cargo), ...array_keys($fit->container));
+        }
+
+        return array_values(array_unique(array_map('intval', $typeIds)));
+    }
+
+    /**
+     * Type ids fitted as rigs on the ships or required as rigs by the fits.
+     *
+     * @param  list<\Goemktg\Seat\SeatCustomPlugin\Conformance\ShipSnapshot>  $ships
+     * @param  list<CompiledFit>  $compiled
+     * @return list<int>
+     */
+    public static function rigTypeIdsOf(array $ships, array $compiled): array
+    {
+        $typeIds = [];
+        foreach ($ships as $ship) {
+            array_push($typeIds, ...array_keys($ship->slots['rig'] ?? []));
+        }
+        foreach ($compiled as $fit) {
+            array_push($typeIds, ...array_keys($fit->slots['rig'] ?? []));
         }
 
         return array_values(array_unique(array_map('intval', $typeIds)));

@@ -143,7 +143,7 @@ class PersonalStockService
         $report = HangarReport::build(
             $ships, $compiled,
             array_column($active, 'target', 'id'),
-            new FitMatcher(),
+            new FitMatcher($this->sde->rigTiers(HangarCheckService::rigTypeIdsOf($ships, $compiled))),
             static fn (int $typeId): bool => isset($hulls[$typeId]),
         );
 

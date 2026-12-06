@@ -39,6 +39,7 @@ final class FitMatcherTest extends TestCase
             cargo: $extra['cargo'] ?? [],
             container: $extra['container'] ?? [],
             bays: $extra['bays'] ?? [],
+            loaded: $extra['loaded'] ?? [],
         );
     }
 
@@ -313,5 +314,140 @@ final class FitMatcherTest extends TestCase
     public function testNoCandidatesGivesNull(): void
     {
         $this->assertNull((new FitMatcher())->best(self::ship([]), []));
+    }
+
+    private const AMMO = 21000;
+    private const RIG_T1 = 31000;
+    private const RIG_T2 = 31001;
+    private const RIG_OTHER_T1 = 31100;
+    private const RIGS = [
+        self::RIG_T1 => ['family' => '773|large core defense field extender', 'tier' => 1],
+        self::RIG_T2 => ['family' => '773|large core defense field extender', 'tier' => 2],
+        self::RIG_OTHER_T1 => ['family' => '773|large trimark armor pump', 'tier' => 1],
+    ];
+
+    public function testLoadedChargeCountsAsTheCargoCharge(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);
+
+        $result = (new FitMatcher())->best(self::ship([], ['loaded' => [self::AMMO => 4]]), [$fit]);
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->cargoMissing);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 4]], $result->loaded);
+        $this->assertSame(1, $result->acceptedCount());
+    }
+
+    public function testNoLoadedChargeLeavesTheCargoShortfall(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);
+
+        $result = (new FitMatcher())->best(self::ship([]), [$fit]);
+
+        $this->assertFalse($result->conformant);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 4]], $result->cargoMissing);
+        $this->assertSame([], $result->loaded);
+    }
+
+    public function testLoadedChargeShortOfTheRequirementKeepsTheRest(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);
+
+        $result = (new FitMatcher())->best(self::ship([], ['loaded' => [self::AMMO => 1]]), [$fit]);
+
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 3]], $result->cargoMissing);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 1]], $result->loaded);
+    }
+
+    public function testCargoAndLoadedChargesAddUp(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);
+
+        $result = (new FitMatcher())->best(self::ship([], ['cargo' => [self::AMMO => 1], 'loaded' => [self::AMMO => 3]]), [$fit]);
+
+        $this->assertTrue($result->conformant);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 3]], $result->loaded);
+    }
+
+    public function testLoadedChargesBeyondTheRequirementAreNotCounted(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 2]]);
+
+        $result = (new FitMatcher())->best(self::ship([], ['loaded' => [self::AMMO => 9]]), [$fit]);
+
+        $this->assertTrue($result->conformant);
+        $this->assertEquals([['section' => 'cargo', 'typeId' => self::AMMO, 'count' => 2]], $result->loaded);
+    }
+
+    public function testAnotherChargeLoadedDoesNotCountAsTheCargoCharge(): void
+    {
+        $fit = self::fit(1, [], ['cargo' => [self::AMMO => 4]]);
+
+        $result = (new FitMatcher())->best(self::ship([], ['loaded' => [self::AMMO + 1 => 4]]), [$fit]);
+
+        $this->assertFalse($result->conformant);
+        $this->assertSame([], $result->loaded);
+    }
+
+    public function testTechTwoRigFittedWhereTheFitWantsTechOne(): void
+    {
+        $result = (new FitMatcher(self::RIGS))->best(
+            self::ship(['rig' => [self::RIG_T2 => 1]]),
+            [self::fit(1, ['rig' => [self::RIG_T1 => 1]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame([], $result->missing);
+        $this->assertSame([], $result->extra);
+        $this->assertEquals([['section' => 'rig', 'typeId' => self::RIG_T2, 'wantTypeId' => self::RIG_T1, 'shipTier' => 2, 'fitTier' => 1, 'count' => 1]], $result->rigTiers);
+    }
+
+    public function testTechOneRigFittedWhereTheFitWantsTechTwo(): void
+    {
+        $result = (new FitMatcher(self::RIGS))->best(
+            self::ship(['rig' => [self::RIG_T1 => 2]]),
+            [self::fit(1, ['rig' => [self::RIG_T2 => 2]])],
+        );
+
+        $this->assertTrue($result->conformant);
+        $this->assertSame(1, $result->acceptedCount());
+        $this->assertSame([2, 1, 2], [$result->rigTiers[0]['fitTier'], $result->rigTiers[0]['shipTier'], $result->rigTiers[0]['count']]);
+    }
+
+    public function testRigOfAnotherFamilyIsStillADifference(): void
+    {
+        $result = (new FitMatcher(self::RIGS))->best(
+            self::ship(['rig' => [self::RIG_OTHER_T1 => 1]]),
+            [self::fit(1, ['rig' => [self::RIG_T1 => 1]])],
+        );
+
+        $this->assertFalse($result->conformant);
+        $this->assertEquals([['section' => 'rig', 'typeId' => self::RIG_T1, 'count' => 1]], $result->missing);
+        $this->assertEquals([['section' => 'rig', 'typeId' => self::RIG_OTHER_T1, 'count' => 1]], $result->extra);
+        $this->assertSame([], $result->rigTiers);
+    }
+
+    public function testRigTechDifferenceNeedsTheTierTableAndIsNeverAGeneralEquivalence(): void
+    {
+        $result = (new FitMatcher())->best(
+            self::ship(['rig' => [self::RIG_T2 => 1]]),
+            [self::fit(1, ['rig' => [self::RIG_T1 => 1]])],
+        );
+
+        $this->assertFalse($result->conformant);
+        $this->assertSame([], $result->rigTiers);
+    }
+
+    public function testOtherModulesWithAnotherTypeIdStayDifferentEvenIfTheyLookLikeTechVariants(): void
+    {
+        // the same tier table, but the slot is not a rig slot
+        $result = (new FitMatcher(self::RIGS))->best(
+            self::ship(['low' => [self::RIG_T2 => 1]]),
+            [self::fit(1, ['low' => [self::RIG_T1 => 1]])],
+        );
+
+        $this->assertFalse($result->conformant);
+        $this->assertSame([], $result->rigTiers);
+        $this->assertSame(2, $result->score);
     }
 }

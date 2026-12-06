@@ -11,12 +11,23 @@ namespace Goemktg\Seat\SeatCustomPlugin\Conformance;
  * among perfect matches the fit with more hold requirements wins (fit variants
  * that share modules but differ by fuel or container loadout).
  *
+ * Two more differences are accepted: a charge loaded in a fitted module counts as the same charge
+ * in the fit's cargo, and a rig of the same family at another tech level (Tech 1 for Tech 2 or the
+ * other way round) counts as the fit's rig. Nothing else is equivalent.
+ *
  * Items match by exact type id: a same-stat variant with another type id is a
  * different item. A refit fitted in place of the cargo item, or a fitted module
  * carried in cargo, is still the same type id and stays accepted.
  */
 final class FitMatcher
 {
+    /**
+     * @param  array<int, array{family: string, tier: int}>  $rigTiers  see RigTiers; empty accepts no tech level difference
+     */
+    public function __construct(private readonly array $rigTiers = [])
+    {
+    }
+
     /**
      * @param  list<CompiledFit>  $candidates
      */
@@ -47,8 +58,13 @@ final class FitMatcher
             // Rigs are never swapped: removing a fitted rig destroys it.
             [$extraRigs, $extraSwappable] = self::splitRigs($extra);
             [$cargoMissing, $extraSwappable, $refits] = $this->cover($cargoMissing, $extraSwappable, false);
-            $extra = [...$extraSwappable, ...$extraRigs];
+            // a charge loaded in a module is the fit's cargo charge; what the cargo lacks of it is
+            // made up from the loaded stack (cargo and loaded add up)
+            [$cargoMissing, , $loaded] = $this->cover($cargoMissing, self::lines($ship->loaded, 'cargo'), false);
+            // a rig of the same family at the other tech level stands in for the fit's rig
             [$missingRigs, $missingSwappable] = self::splitRigs($missing);
+            [$missingRigs, $extraRigs, $tiered] = $this->coverRigTiers($missingRigs, $extraRigs);
+            $extra = [...$extraSwappable, ...$extraRigs];
             [$missingSwappable, , $stowed] = $this->cover($missingSwappable, self::lines($cargoLeft, 'cargo'), true);
             $missing = [...$missingSwappable, ...$missingRigs];
 
@@ -59,7 +75,7 @@ final class FitMatcher
             $key = [$moduleScore, $score, $moduleMissing, -$fit->requirementCount(), $fit->order, $fit->id];
             if ($bestKey === null || $key < $bestKey) {
                 $bestKey = $key;
-                $best = new MatchResult($fit, $score === 0, $score, $missing, $extra, $cargoMissing, $containerMissing, $bayMissing, $refits, $stowed);
+                $best = new MatchResult($fit, $score === 0, $score, $missing, $extra, $cargoMissing, $containerMissing, $bayMissing, $refits, $stowed, $loaded, $tiered);
             }
         }
 
@@ -169,6 +185,44 @@ final class FitMatcher
         $left = static fn (array $lines): array => array_values(array_filter($lines, static fn (array $l): bool => $l['count'] > 0));
 
         return [$left($needs), $left($pool), array_values($covered)];
+    }
+
+    /**
+     * Pairs a missing rig with a fitted spare rig of the same family and another tech level.
+     * Exact type ids were netted before, so any same-family spare here differs in tech level.
+     *
+     * @param  list<array{section: string, typeId: int, count: int}>  $needs
+     * @param  list<array{section: string, typeId: int, count: int}>  $spare
+     * @return array{0: list<array{section: string, typeId: int, count: int}>, 1: list<array{section: string, typeId: int, count: int}>, 2: list<array{section: string, typeId: int, wantTypeId: int, shipTier: int, fitTier: int, count: int}>}
+     */
+    private function coverRigTiers(array $needs, array $spare): array
+    {
+        $accepted = [];
+        foreach ($needs as $n => $need) {
+            $want = $this->rigTiers[$need['typeId']] ?? null;
+            if ($want === null) {
+                continue;
+            }
+            foreach ($spare as $s => $item) {
+                $have = $this->rigTiers[$item['typeId']] ?? null;
+                if ($needs[$n]['count'] === 0) {
+                    break;
+                }
+                if ($item['count'] === 0 || $have === null || $have['family'] !== $want['family'] || $have['tier'] === $want['tier']) {
+                    continue;
+                }
+                $used = min($needs[$n]['count'], $item['count']);
+                $needs[$n]['count'] -= $used;
+                $spare[$s]['count'] -= $used;
+                $item['count'] -= $used;
+                $accepted[] = ['section' => 'rig', 'typeId' => $item['typeId'], 'wantTypeId' => $need['typeId'],
+                    'shipTier' => $have['tier'], 'fitTier' => $want['tier'], 'count' => $used];
+            }
+        }
+
+        $left = static fn (array $lines): array => array_values(array_filter($lines, static fn (array $l): bool => $l['count'] > 0));
+
+        return [$left($needs), $left($spare), $accepted];
     }
 
     /**

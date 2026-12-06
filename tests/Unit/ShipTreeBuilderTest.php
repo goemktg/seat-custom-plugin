@@ -49,6 +49,8 @@ final class ShipTreeBuilderTest extends TestCase
         $this->assertSame([200 => 1], $ship->slots['mid']);
         $this->assertSame([300 => 1], $ship->slots['high']);
         $this->assertSame([400 => 1], $ship->slots['rig']);
+        $this->assertSame([500 => 50], $ship->loaded);
+        $this->assertSame([], $ship->cargo);
     }
 
     public function testCountsBaysCargoAndContainerContents(): void
