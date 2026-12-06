@@ -17,7 +17,9 @@ final class HangarReport
     public const SHARED_TAB = 'Shared';
 
     /**
-     * @param  list<array{ship: ShipSnapshot, match: MatchResult}>  $problems  in fit order, then ship name
+     * @param  list<array{ship: ShipSnapshot, match: MatchResult, ordinal: int, ofNamed: int}>  $problems  in fit order, then ship name;
+     *         ordinal counts the fit's named ships, ready ones too, by hangar division then item id, so the number of a
+     *         ship does not move when another ship of the fit is fixed
      * @param  list<ShipSnapshot>  $unmatched  ships with no fit of their name and hull; hinted ones first
      * @param  array<int, string>  $suggestions  unmatched ship item id => exact name of a same-hull fit
      *         that differs only in case or spacing
@@ -53,6 +55,7 @@ final class HangarReport
         $unmatched = [];
         $suggestions = [];
         $conformant = 0;
+        $namedShips = [];
         foreach ($ships as $ship) {
             if (! $isShip($ship->typeId)) {
                 continue;
@@ -69,6 +72,7 @@ final class HangarReport
             }
             $match = $matcher->best($ship, $candidates);
             $fitId = $match->fit->id;
+            $namedShips[$fitId][] = $ship;
             if ($match->conformant) {
                 $matchCount[$fitId] = ($matchCount[$fitId] ?? 0) + 1;
                 $conformant++;
@@ -76,6 +80,11 @@ final class HangarReport
             }
             $needFixCount[$fitId] = ($needFixCount[$fitId] ?? 0) + 1;
             $problems[] = ['ship' => $ship, 'match' => $match];
+        }
+
+        $ordinals = self::ordinals($namedShips);
+        foreach ($problems as $i => $problem) {
+            $problems[$i] += ['ordinal' => $ordinals[$problem['ship']->itemId], 'ofNamed' => count($namedShips[$problem['match']->fit->id])];
         }
 
         // strcmp, not <=>: PHP compares two numeric strings as numbers, which is not a total order
@@ -106,6 +115,26 @@ final class HangarReport
         }
 
         return new self($problems, $unmatched, $suggestions, $rows, $conformant);
+    }
+
+    /**
+     * Each named ship's place among the named ships of its fit: hangar division, then item id.
+     *
+     * @param  array<int, list<ShipSnapshot>>  $namedShips  fit id => its named ships
+     * @return array<int, int> ship item id => 1-based place
+     */
+    private static function ordinals(array $namedShips): array
+    {
+        $out = [];
+        foreach ($namedShips as $ships) {
+            usort($ships, static fn (ShipSnapshot $a, ShipSnapshot $b): int => ($a->division ?? PHP_INT_MAX) <=> ($b->division ?? PHP_INT_MAX)
+                ?: $a->itemId <=> $b->itemId);
+            foreach ($ships as $i => $ship) {
+                $out[$ship->itemId] = $i + 1;
+            }
+        }
+
+        return $out;
     }
 
     public function shortFitCount(): int

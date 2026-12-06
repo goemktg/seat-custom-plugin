@@ -8,6 +8,10 @@ The NIS alliance's own plugin for [SeAT 5](https://github.com/eveseat/seat).
 
 Checks every assembled ship in a corporation's corp hangar at a chosen staging against the doctrine fit that carries exactly the ship's in-game name (and hull). For each ship it shows what to add or remove per slot, and what is short in cargo, containers and fuel or fleet bays. Per fit it shows how many ships are ready out of the number required at that staging, how many need fixing and how many are still missing. Ships not named after any fit are listed separately, with the exact fit name to rename to when they differ only by case or spacing.
 
+Ships named after the same fit are numbered (`#2 / 8`: their place among that fit's named ships, by hangar division and then item id, ready ships included), and each shows its hangar division, the staging and the tail of its item id, which one click copies in full.
+
+A "Still to get" card at the top adds up every fit together: whole ships for the missing count, plus what the assembled ships still lack (they count by their fitted modules), less the loose parts in the staging's corporation hangar (every division, containers included). It lists one "name quantity" line per item and copies them all in one click, ready for a market multibuy. My Stock keeps its own list for a user's own ships. No new permission is needed.
+
 A refit module that the fit carries in cargo counts as on board when it is fitted, and a fit module carried in cargo counts as fitted. Rigs are never swapped.
 
 ### Doctrine Fits
@@ -131,5 +135,7 @@ The Discord link lookup API has the same kind of smoke check:
 ```sh
 docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.110 /plugin/tests/Integration/discord-links-seat-smoke.php
 ```
+
+`tests/Integration/hangar-shortfall-smoke.php` checks the Hangar Check shortfall list, the ship numbers and the page markup against made-up corporation assets (same command, no network needed).
 
 `tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.

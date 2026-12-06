@@ -228,4 +228,43 @@ final class HangarReportTest extends TestCase
         $this->assertSame(1, $report->fits[1]['match']);
         $this->assertSame([13], array_map(static fn ($s) => $s->itemId, $report->unmatched));
     }
+    public function testShipsOfOneFitAreNumberedByDivisionThenItemIdReadyOnesIncluded(): void
+    {
+        $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
+        $div = static fn (int $item, ?int $division, array $low): ShipSnapshot => new ShipSnapshot($item, self::ARCHON, 'Legion D', $division,
+            ['low' => $low, 'mid' => [], 'high' => [], 'rig' => []], [], [], []);
+        $ships = [
+            $div(900, 3, []),        // division 3, id 900
+            $div(500, 3, [200 => 1]), // ready
+            $div(700, 1, []),
+            $div(300, null, []),     // no division sorts last
+            $div(800, 1, [200 => 1]), // ready
+        ];
+
+        $report = HangarReport::build($ships, $fits, [1 => 5], new FitMatcher(), static fn () => true);
+
+        // order: 700(div1)=1, 800(div1)=2, 500(div3)=3, 900(div3)=4, 300(none)=5
+        $byItem = [];
+        foreach ($report->problems as $problem) {
+            $byItem[$problem['ship']->itemId] = [$problem['ordinal'], $problem['ofNamed']];
+        }
+        ksort($byItem);
+        $this->assertSame([300 => [5, 5], 700 => [1, 5], 900 => [4, 5]], $byItem);
+    }
+
+    public function testShipNumberDoesNotMoveWhenAnotherShipIsFixed(): void
+    {
+        $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
+        $make = static fn (array $low2): array => [
+            self::ship(1, self::ARCHON, 'Legion D', []),
+            self::ship(2, self::ARCHON, 'Legion D', $low2),
+            self::ship(3, self::ARCHON, 'Legion D', []),
+        ];
+
+        $before = HangarReport::build($make([]), $fits, [], new FitMatcher(), static fn () => true);
+        $after = HangarReport::build($make([200 => 1]), $fits, [], new FitMatcher(), static fn () => true);
+
+        $this->assertSame([1, 2, 3], array_map(static fn ($p) => $p['ordinal'], $before->problems));
+        $this->assertSame([1, 3], array_map(static fn ($p) => $p['ordinal'], $after->problems));
+    }
 }
