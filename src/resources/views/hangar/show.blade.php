@@ -166,21 +166,6 @@
                       <strong>{{ count($report->problems) }} {{ count($report->problems) === 1 ? 'ship' : 'ships' }} to fix</strong>
                       <span class="text-muted">· {{ count($totals['add']) }} {{ count($totals['add']) === 1 ? 'item' : 'items' }} to add · {{ count($totals['remove']) }} to remove</span>
                     </p>
-                    @if($canSetOrder)
-                      <form method="post" action="{{ route('custom-plugin.hangar.settings', $corporation->corporation_id) }}" class="form-inline mb-2 mr-2">
-                        @csrf
-                        @if($staging !== null)<input type="hidden" name="staging" value="{{ $staging->id }}">@endif
-                        <label for="cp-ship-order" class="small mr-1">Number ships by</label>
-                        <select id="cp-ship-order" name="ship_order" class="form-control form-control-sm">
-                          <option value="type" @selected($order === 'type')>Type (in-game default)</option>
-                          <option value="name" @selected($order === 'name')>Ship name</option>
-                          <option value="item_id" @selected($order === 'item_id')>Item id</option>
-                        </select>
-                        <button type="submit" class="btn btn-sm btn-default ml-1">Save</button>
-                      </form>
-                    @else
-                      <span class="small text-muted mb-2 mr-2" id="cp-ship-order-note">Numbered by: {{ ['type' => 'Type', 'name' => 'Ship name', 'item_id' => 'Item id'][$order] ?? 'Type' }}</span>
-                    @endif
                     <span class="btn-group btn-group-sm mb-2 mr-2" role="group" aria-label="Fits" id="cp-fit-folds" hidden>
                       <button type="button" class="btn btn-default" data-cp-fold="close"><i class="fas fa-compress-alt" aria-hidden="true"></i> Collapse all</button>
                       <button type="button" class="btn btn-default" data-cp-fold="open"><i class="fas fa-expand-alt" aria-hidden="true"></i> Expand all</button>
@@ -205,12 +190,12 @@
                 <div class="tab-content">
                   @foreach($doctrines as $i => $doctrine)
                     <div class="tab-pane {{ $i === 0 ? 'active' : '' }}" id="cp-doc-{{ $i }}" role="tabpanel" aria-labelledby="cp-doc-{{ $i }}-tab">
-                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'stagingName' => $staging->name, 'orderLabel' => \Goemktg\Seat\SeatCustomPlugin\Conformance\ShipOrder::label($result['order']), 'showDoctrine' => false])
+                      @include('custom-plugin::hangar._problems', ['groups' => $doctrine['fits'], 'key' => 'cp-doc-' . $i, 'label' => $doctrine['doctrine'], 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => false])
                     </div>
                   @endforeach
                 </div>
               @elseif($report->problems !== [])
-                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'stagingName' => $staging->name, 'orderLabel' => \Goemktg\Seat\SeatCustomPlugin\Conformance\ShipOrder::label($result['order']), 'showDoctrine' => true])
+                @include('custom-plugin::hangar._problems', ['groups' => $report->problemGroups(), 'key' => 'cp-all', 'label' => 'ships to fix', 'names' => $result['names'], 'stagingName' => $staging->name, 'showDoctrine' => true])
               @else
                 <div class="card-body">
                   @if($report->conformantCount > 0)
@@ -242,7 +227,8 @@
                 @endphp
                 <div class="px-3 pt-3">
                   <p class="small text-muted mb-2">
-                    Each ship is checked only against the fit with exactly its name (case included) and hull.
+                    Each ship is checked only against the fit with exactly its name (case included) and hull. A ship name may end in
+                    <code class="text-body">| number</code> (for example <code class="text-body">Napoc D | 10</code>); that ending is the ship's number, not part of the fit name.
                     Rename it in game or add a fit with that name. Renames show after the next asset sync.
                   </p>
                   <label for="cp-unmatched-search" class="sr-only">Search by ship name or hull</label>
@@ -324,6 +310,14 @@
                       <td>
                         {{ $row['name'] }}
                         @if($row['fit']->doctrine !== $row['name'])<span class="text-muted small">· {{ $row['fit']->doctrine }}</span>@endif
+                        @if($row['duplicates'] !== [])
+                          <div class="small">
+                            <span class="badge badge-danger cp-chip">{{ count($row['duplicates']) }} duplicate {{ count($row['duplicates']) === 1 ? 'number' : 'numbers' }}</span>
+                            @foreach($row['duplicates'] as $dup)
+                              <span class="d-block text-danger">#{{ $dup['number'] }} ×{{ $dup['count'] }}: {{ $View::placesText($dup['divisions']) }}</span>
+                            @endforeach
+                          </div>
+                        @endif
                       </td>
                       <td class="text-right text-nowrap">
                         <span aria-hidden="true">

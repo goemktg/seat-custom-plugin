@@ -10,6 +10,8 @@ namespace Goemktg\Seat\SeatCustomPlugin\Conformance;
  *
  * A ship is checked only against fits whose name is exactly the ship's
  * in-game name (surrounding whitespace aside) and whose hull is the ship's.
+ * A ship name may end in "| <number>" (ShipName); that ending is the ship's
+ * number and is left out of the fit name compare.
  */
 final class HangarReport
 {
@@ -17,14 +19,15 @@ final class HangarReport
     public const SHARED_TAB = 'Shared';
 
     /**
-     * @param  list<array{ship: ShipSnapshot, match: MatchResult, ordinal: int, inDivision: int}>  $problems  in fit order, then ship name;
-     *         ordinal is the ship's place among the fit's named ships in its hangar division (ready ones too, in the
-     *         chosen ShipOrder), inDivision how many there are, so the number of a ship does not move when another
-     *         ship of the fit is fixed
+     * @param  list<array{ship: ShipSnapshot, match: MatchResult, number: ?int, duplicate: ?array{count: int, divisions: array<int, int>}}>  $problems
+     *         in fit order, then ship number (ships without one last), division, name; number is the one in the ship's
+     *         name; duplicate is set when another ship of the same fit carries the same number (ready ones count too):
+     *         how many ships have it and in which hangar division (0 = none) 
      * @param  list<ShipSnapshot>  $unmatched  ships with no fit of their name and hull; hinted ones first
      * @param  array<int, string>  $suggestions  unmatched ship item id => exact name of a same-hull fit
      *         that differs only in case or spacing
-     * @param  list<array{fitId: int, name: string, target: int, named: int, match: int, needFix: int, short: int, missing: int, fit: CompiledFit}>  $fits
+     * @param  list<array{fitId: int, name: string, target: int, named: int, match: int, needFix: int, short: int, missing: int, fit: CompiledFit, duplicates: list<array{number: int, count: int, divisions: array<int, int>}>}>  $fits
+     *         duplicates: the numbers more than one named ship of the fit carries, lowest first
      */
     private function __construct(
         public readonly array $problems,
@@ -40,9 +43,8 @@ final class HangarReport
      * @param  list<CompiledFit>  $fits  ordered as they should be listed
      * @param  array<int, int>  $targets  fit id => target at this staging
      * @param  callable(int): bool  $isShip  whether a type id is a ship hull
-     * @param  array<int, string>  $hullNames  type id => hull type name, for the type order
      */
-    public static function build(array $ships, array $fits, array $targets, FitMatcher $matcher, callable $isShip, string $order = ShipOrder::DEFAULT, array $hullNames = []): self
+    public static function build(array $ships, array $fits, array $targets, FitMatcher $matcher, callable $isShip): self
     {
         $byName = [];
         $byLooseName = [];
@@ -58,23 +60,27 @@ final class HangarReport
         $suggestions = [];
         $conformant = 0;
         $namedShips = [];
+        $numbers = [];
         foreach ($ships as $ship) {
             if (! $isShip($ship->typeId)) {
                 continue;
             }
-            $key = self::nameKey($ship->name);
+            $parsed = ShipName::split($ship->name, static fn (string $fitName): bool => isset($byName[$fitName][$ship->typeId]));
+            $key = $parsed['fit'];
             $candidates = $key === '' ? [] : ($byName[$key][$ship->typeId] ?? []);
             if ($candidates === []) {
                 $unmatched[] = $ship;
                 $hint = $key === '' ? null : ($byLooseName[self::looseKey($key)][$ship->typeId] ?? null);
                 if ($hint !== null) {
-                    $suggestions[$ship->itemId] = $hint;
+                    // keep the ship's own number in the name to rename to
+                    $suggestions[$ship->itemId] = $hint . ($parsed['number'] === null ? '' : ' | ' . $parsed['number']);
                 }
                 continue;
             }
             $match = $matcher->best($ship, $candidates);
             $fitId = $match->fit->id;
             $namedShips[$fitId][] = $ship;
+            $numbers[$ship->itemId] = $parsed['number'];
             if ($match->conformant) {
                 $matchCount[$fitId] = ($matchCount[$fitId] ?? 0) + 1;
                 $conformant++;
@@ -84,13 +90,17 @@ final class HangarReport
             $problems[] = ['ship' => $ship, 'match' => $match];
         }
 
-        $places = self::places($namedShips, $order, $hullNames);
+        $duplicates = self::duplicates($namedShips, $numbers);
         foreach ($problems as $i => $problem) {
-            $problems[$i] += $places[$problem['ship']->itemId];
+            $number = $numbers[$problem['ship']->itemId];
+            $problems[$i]['number'] = $number;
+            $problems[$i]['duplicate'] = $number === null ? null : ($duplicates[$problem['match']->fit->id][$number] ?? null);
         }
 
         // strcmp, not <=>: PHP compares two numeric strings as numbers, which is not a total order
         usort($problems, static fn (array $a, array $b): int => ($a['match']->fit->order <=> $b['match']->fit->order)
+            ?: (($a['number'] ?? PHP_INT_MAX) <=> ($b['number'] ?? PHP_INT_MAX))
+            ?: (($a['ship']->division ?? PHP_INT_MAX) <=> ($b['ship']->division ?? PHP_INT_MAX))
             ?: strcmp((string) $a['ship']->name, (string) $b['ship']->name)
             ?: $a['ship']->itemId <=> $b['ship']->itemId);
         usort($unmatched, static fn (ShipSnapshot $a, ShipSnapshot $b): int => (isset($suggestions[$b->itemId]) <=> isset($suggestions[$a->itemId]))
@@ -113,6 +123,7 @@ final class HangarReport
                 // ships still to buy, or to rename after this fit
                 'missing' => max(0, $target - $match - $needFix),
                 'fit' => $fit,
+                'duplicates' => array_values($duplicates[$fit->id] ?? []),
             ];
         }
 
@@ -120,39 +131,51 @@ final class HangarReport
     }
 
     /**
-     * Each named ship's place among the named ships of its fit in the same hangar division.
+     * The numbers that more than one named ship of a fit carries (ready ships included, so a number does not
+     * turn up as a duplicate only while another ship is wrong). A ship of another fit with the same number is
+     * no duplicate. Ships in different hangar divisions of the staging still count against each other.
      *
      * @param  array<int, list<ShipSnapshot>>  $namedShips  fit id => its named ships
-     * @param  array<int, string>  $hullNames
-     * @return array<int, array{ordinal: int, inDivision: int}> ship item id => 1-based place and the count it is among
+     * @param  array<int, ?int>  $numbers  ship item id => the number in its name
+     * @return array<int, array<int, array{number: int, count: int, divisions: array<int, int>}>> fit id => number => facts, lowest number first
      */
-    private static function places(array $namedShips, string $order, array $hullNames): array
+    private static function duplicates(array $namedShips, array $numbers): array
     {
         $out = [];
-        foreach ($namedShips as $ships) {
-            $byDivision = [];
+        foreach ($namedShips as $fitId => $ships) {
+            $byNumber = [];
             foreach ($ships as $ship) {
-                $byDivision[$ship->division ?? 0][] = $ship;
-            }
-            foreach ($byDivision as $inDivision) {
-                usort($inDivision, static fn (ShipSnapshot $a, ShipSnapshot $b): int => ShipOrder::compare($a, $b, $order, $hullNames));
-                foreach ($inDivision as $i => $ship) {
-                    $out[$ship->itemId] = ['ordinal' => $i + 1, 'inDivision' => count($inDivision)];
+                $number = $numbers[$ship->itemId] ?? null;
+                if ($number !== null) {
+                    $byNumber[$number][] = $ship;
                 }
+            }
+            ksort($byNumber);
+            foreach ($byNumber as $number => $same) {
+                if (count($same) < 2) {
+                    continue;
+                }
+                $divisions = [];
+                foreach ($same as $ship) {
+                    $divisions[$ship->division ?? 0] = ($divisions[$ship->division ?? 0] ?? 0) + 1;
+                }
+                ksort($divisions);
+                $out[$fitId][$number] = ['number' => $number, 'count' => count($same), 'divisions' => $divisions];
             }
         }
 
         return $out;
     }
 
-    /** 1 -> "st", 2 -> "nd", 3 -> "rd", 11 -> "th" */
-    public static function ordinalSuffix(int $n): string
+    /** "Div 4 ×2, Div 6" for a duplicate's divisions (0 = a ship outside any hangar division). */
+    public static function placesText(array $divisions): string
     {
-        if (in_array($n % 100, [11, 12, 13], true)) {
-            return 'th';
+        $parts = [];
+        foreach ($divisions as $division => $count) {
+            $parts[] = ($division === 0 ? 'no division' : 'Div ' . $division) . ($count > 1 ? ' ×' . $count : '');
         }
 
-        return match ($n % 10) {1 => 'st', 2 => 'nd', 3 => 'rd', default => 'th'};
+        return implode(', ', $parts);
     }
 
     public function shortFitCount(): int
@@ -169,10 +192,11 @@ final class HangarReport
     public function problemGroups(): array
     {
         $named = array_column($this->fits, 'named', 'fitId');
+        $duplicates = array_column($this->fits, 'duplicates', 'fitId');
         $groups = [];
         foreach ($this->problems as $problem) {
             $fit = $problem['match']->fit;
-            $groups[$fit->id] ??= ['fit' => $fit, 'named' => $named[$fit->id] ?? 0, 'problems' => []];
+            $groups[$fit->id] ??= ['fit' => $fit, 'named' => $named[$fit->id] ?? 0, 'duplicates' => $duplicates[$fit->id] ?? [], 'problems' => []];
             $groups[$fit->id]['problems'][] = $problem;
         }
 

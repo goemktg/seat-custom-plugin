@@ -5,7 +5,6 @@ namespace Goemktg\Seat\SeatCustomPlugin\Tests\Unit;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\CompiledFit;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\FitMatcher;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\HangarReport;
-use Goemktg\Seat\SeatCustomPlugin\Conformance\ShipOrder;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\ShipSnapshot;
 use PHPUnit\Framework\TestCase;
 
@@ -82,9 +81,9 @@ final class HangarReportTest extends TestCase
 
         $this->assertSame(
             [
-                ['fitId' => 1, 'name' => 'Zirni II', 'target' => 3, 'named' => 3, 'match' => 2, 'needFix' => 1, 'short' => 1, 'missing' => 0],
-                ['fitId' => 2, 'name' => 'Archon Logi', 'target' => 1, 'named' => 1, 'match' => 1, 'needFix' => 0, 'short' => 0, 'missing' => 0],
-                ['fitId' => 3, 'name' => 'Zirni I', 'target' => 0, 'named' => 0, 'match' => 0, 'needFix' => 0, 'short' => 0, 'missing' => 0],
+                ['fitId' => 1, 'name' => 'Zirni II', 'target' => 3, 'named' => 3, 'match' => 2, 'needFix' => 1, 'short' => 1, 'missing' => 0, 'duplicates' => []],
+                ['fitId' => 2, 'name' => 'Archon Logi', 'target' => 1, 'named' => 1, 'match' => 1, 'needFix' => 0, 'short' => 0, 'missing' => 0, 'duplicates' => []],
+                ['fitId' => 3, 'name' => 'Zirni I', 'target' => 0, 'named' => 0, 'match' => 0, 'needFix' => 0, 'short' => 0, 'missing' => 0, 'duplicates' => []],
             ],
             array_map(static fn (array $r) => array_diff_key($r, ['fit' => true]), $rows),
         );
@@ -229,65 +228,99 @@ final class HangarReportTest extends TestCase
         $this->assertSame(1, $report->fits[1]['match']);
         $this->assertSame([13], array_map(static fn ($s) => $s->itemId, $report->unmatched));
     }
-    public function testShipsAreNumberedWithinTheirDivisionReadyOnesIncluded(): void
+
+    private static function numbered(int $item, string $name, ?int $division, array $low = []): ShipSnapshot
+    {
+        return new ShipSnapshot($item, self::ARCHON, $name, $division,
+            ['low' => $low, 'mid' => [], 'high' => [], 'rig' => []], [], [], []);
+    }
+
+    public function testTheNumberInTheShipNameIsTheShipsNumber(): void
     {
         $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
-        $div = static fn (int $item, ?int $division, array $low): ShipSnapshot => new ShipSnapshot($item, self::ARCHON, 'Legion D', $division,
-            ['low' => $low, 'mid' => [], 'high' => [], 'rig' => []], [], [], []);
+        $ships = [self::numbered(1, 'Legion D | 10', 4), self::numbered(2, 'legion d | 3', 4), self::numbered(3, 'Legion D', 4)];
+
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true);
+
+        // 'legion d' differs in case: not this fit's ship
+        $this->assertSame([1, 3], array_map(static fn ($p) => $p['ship']->itemId, $report->problems));
+        $this->assertSame([10, null], array_map(static fn ($p) => $p['number'], $report->problems));
+        $this->assertSame([2], array_map(static fn ($s) => $s->itemId, $report->unmatched));
+        $this->assertSame([], $report->fits[0]['duplicates']);
+        $this->assertArrayNotHasKey('ordinal', $report->problems[0]);
+    }
+
+    public function testShipsOfAFitAreListedByNumberShipsWithoutOneLast(): void
+    {
+        $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
         $ships = [
-            $div(900, 3, []),
-            $div(500, 3, [200 => 1]), // ready
-            $div(700, 1, []),
-            $div(300, null, []),     // no division: counted among its own
-            $div(800, 1, [200 => 1]), // ready
+            self::numbered(1, 'Legion D', 1), self::numbered(2, 'Legion D | 12', 1), self::numbered(3, 'Legion D | 2', 3),
+            self::numbered(4, 'Legion D | 2', 1), self::numbered(5, 'Legion D | 007', 2),
         ];
 
-        $report = HangarReport::build($ships, $fits, [1 => 5], new FitMatcher(), static fn () => true);
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true);
+
+        // number first (7 < 12 as numbers), then division; the unnumbered one last
+        $this->assertSame([4, 3, 5, 2, 1], array_map(static fn ($p) => $p['ship']->itemId, $report->problems));
+    }
+
+    public function testTheSameNumberOnShipsOfOneFitIsADuplicateAcrossDivisions(): void
+    {
+        $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1]), self::fit(2, self::ARCHON, 'Legion E', [200 => 1])];
+        $ships = [
+            self::numbered(1, 'Legion D | 10', 4),
+            self::numbered(2, 'Legion D|10', 6),
+            self::numbered(3, 'Legion D | 010', 6),
+            self::numbered(4, 'Legion D | 11', 4),
+            self::numbered(5, 'Legion E | 10', 4),
+        ];
+
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true);
 
         $byItem = [];
-        foreach ($report->problems as $problem) {
-            $byItem[$problem['ship']->itemId] = [$problem['ordinal'], $problem['inDivision']];
+        foreach ($report->problems as $p) {
+            $byItem[$p['ship']->itemId] = $p['duplicate'];
         }
         ksort($byItem);
-        // div 1: 700=1, 800=2; div 3: 500=1, 900=2; no division: 300=1
-        $this->assertSame([300 => [1, 1], 700 => [1, 2], 900 => [2, 2]], $byItem);
+        $dup = ['number' => 10, 'count' => 3, 'divisions' => [4 => 1, 6 => 2]];
+        $this->assertSame([1 => $dup, 2 => $dup, 3 => $dup, 4 => null, 5 => null], $byItem);
+        $this->assertSame([$dup], $report->fits[0]['duplicates']);
+        $this->assertSame([], $report->fits[1]['duplicates']);
+        $this->assertSame('Div 4, Div 6 ×2', HangarReport::placesText([4 => 1, 6 => 2]));
+        $this->assertSame('no division', HangarReport::placesText([0 => 1]));
     }
 
-    public function testOrderSettingDecidesWhoIsFirst(): void
+    public function testReadyShipsCountTowardsDuplicates(): void
     {
         $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
-        $ships = [
-            self::ship(20, self::ARCHON, 'Legion D', []),
-            self::ship(10, self::ARCHON, ' Legion D', []),   // spaces ignored by the match, sorted by trimmed name
-        ];
-        foreach ([ShipOrder::TYPE, ShipOrder::NAME, ShipOrder::ITEM_ID] as $order) {
-            $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true, $order, [self::ARCHON => 'Archon']);
-            $places = [];
-            foreach ($report->problems as $p) {
-                $places[$p['ship']->itemId] = $p['ordinal'];
-            }
-            $this->assertSame([10 => 1, 20 => 2], $places, $order);
-        }
+        $ships = [self::numbered(1, 'Legion D | 5', 1, [200 => 1]), self::numbered(2, 'Legion D | 5', 1)];
+
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true);
+
+        $this->assertSame([2], array_map(static fn ($p) => $p['ship']->itemId, $report->problems));
+        $this->assertSame(2, $report->problems[0]['duplicate']['count']);
+        $this->assertCount(1, $report->fits[0]['duplicates']);
+        $this->assertCount(1, $report->problemGroups()[0]['duplicates']);
     }
 
-    public function testShipNumberDoesNotMoveWhenAnotherShipIsFixed(): void
+    public function testAnUnmatchedNumberedShipKeepsItsNumberInTheRenameHint(): void
     {
-        $fits = [self::fit(1, self::ARCHON, 'Legion D', [200 => 1])];
-        $make = static fn (array $low2): array => [
-            self::ship(1, self::ARCHON, 'Legion D', []),
-            self::ship(2, self::ARCHON, 'Legion D', $low2),
-            self::ship(3, self::ARCHON, 'Legion D', []),
-        ];
+        $fits = [self::fit(1, self::ZIRNITRA, 'Legion D', [])];
+        $ships = [self::numbered(1, 'Legion D | 3', 1), self::ship(2, self::ZIRNITRA, 'LEGION  d | 4', [])];
 
-        $before = HangarReport::build($make([]), $fits, [], new FitMatcher(), static fn () => true);
-        $after = HangarReport::build($make([200 => 1]), $fits, [], new FitMatcher(), static fn () => true);
+        $report = HangarReport::build($ships, $fits, [], new FitMatcher(), static fn () => true);
 
-        $this->assertSame([1, 2, 3], array_map(static fn ($p) => $p['ordinal'], $before->problems));
-        $this->assertSame([1, 3], array_map(static fn ($p) => $p['ordinal'], $after->problems));
+        // ship 1 is on the wrong hull; ship 2 differs only in case and spacing, so it is listed first
+        $this->assertSame([2, 1], array_map(static fn ($s) => $s->itemId, $report->unmatched));
+        $this->assertSame([2 => 'Legion D | 4'], $report->suggestions);
     }
 
-    public function testOrdinalSuffix(): void
+    public function testAFitWhoseOwnNameEndsInABarNumberStillMatchesWhole(): void
     {
-        $this->assertSame(['st', 'nd', 'rd', 'th', 'th', 'th', 'st'], array_map([HangarReport::class, 'ordinalSuffix'], [1, 2, 3, 4, 11, 13, 21]));
+        $fits = [self::fit(1, self::ARCHON, 'Legion | 2', [200 => 1])];
+        $report = HangarReport::build([self::numbered(1, 'Legion | 2', 1)], $fits, [], new FitMatcher(), static fn () => true);
+
+        $this->assertSame([], $report->unmatched);
+        $this->assertNull($report->problems[0]['number']);
     }
 }

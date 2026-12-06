@@ -11,7 +11,6 @@ use Goemktg\Seat\SeatCustomPlugin\Conformance\HangarReport;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\ShipTreeBuilder;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineStaging;
-use Goemktg\Seat\SeatCustomPlugin\Models\HangarSettings;
 use Goemktg\Seat\SeatCustomPlugin\Services\DoctrineSync\DoctrineSync;
 use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\CorpHangarStock;
 use Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\Shortfall;
@@ -36,7 +35,7 @@ class HangarCheckService
     }
 
     /**
-     * @return array{report: HangarReport, names: array<int, string>, syncedAt: ?string, hasOffice: bool, sharedFitIds: list<int>, order: string, toGet: array<int, int>, copyText: string}
+     * @return array{report: HangarReport, names: array<int, string>, syncedAt: ?string, hasOffice: bool, sharedFitIds: list<int>, toGet: array<int, int>, copyText: string}
      */
     public function report(DoctrineStaging $staging): array
     {
@@ -57,15 +56,12 @@ class HangarCheckService
         $typeIds = self::typeIdsOf($ships, $compiled);
 
         $hulls = $this->sde->shipTypeIds(array_map(static fn ($s) => $s->typeId, $ships));
-        $order = HangarSettings::order((int) $staging->corporation_id);
         $report = HangarReport::build(
             $ships,
             $compiled,
             DoctrineFit::targetsAtStaging($staging->id),
             new FitMatcher($this->sde->rigTiers(self::rigTypeIdsOf($ships, $compiled))),
             static fn (int $typeId): bool => isset($hulls[$typeId]),
-            $order,
-            $this->sde->names(array_keys($hulls)),
         );
 
         // what is still to get for every fit together: whole ships for the missing count, the lacking parts of
@@ -78,7 +74,7 @@ class HangarCheckService
             $names = $fit->names + $names;
         }
 
-        return ['report' => $report, 'names' => $names, 'syncedAt' => $syncedAt, 'hasOffice' => $officeIds !== [], 'order' => $order,
+        return ['report' => $report, 'names' => $names, 'syncedAt' => $syncedAt, 'hasOffice' => $officeIds !== [],
             'sharedFitIds' => array_keys(DoctrineSync::sharedFits($staging->corporation_id)),
             'toGet' => $toGet, 'copyText' => Shortfall::copyText($toGet, $names)];
     }

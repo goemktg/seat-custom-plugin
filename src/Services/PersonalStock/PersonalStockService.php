@@ -6,6 +6,7 @@ namespace Goemktg\Seat\SeatCustomPlugin\Services\PersonalStock;
 
 use Goemktg\Seat\SeatCustomPlugin\Conformance\FitMatcher;
 use Goemktg\Seat\SeatCustomPlugin\Conformance\HangarReport;
+use Goemktg\Seat\SeatCustomPlugin\Conformance\ShipName;
 use Goemktg\Seat\SeatCustomPlugin\Models\DoctrineFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\PersonalFit;
 use Goemktg\Seat\SeatCustomPlugin\Models\PersonalStockSettings;
@@ -157,7 +158,9 @@ class PersonalStockService
         }
         $fitPlaces = [];
         foreach ($ships as $ship) {
-            $fitId = $fitByKey[$ship->typeId . '|' . HangarReport::nameKey($ship->name)] ?? null;
+            // same reading of "<fit name> | <number>" as Hangar Check
+            $fitName = ShipName::split($ship->name, static fn (string $name): bool => isset($fitByKey[$ship->typeId . '|' . $name]))['fit'];
+            $fitId = $fitByKey[$ship->typeId . '|' . $fitName] ?? null;
             if ($fitId !== null) {
                 $systemId = (int) $scan->shipPlaces[$ship->itemId]['systemId'];
                 $fitPlaces[$fitId][$systemId] = ($fitPlaces[$fitId][$systemId] ?? 0) + 1;
