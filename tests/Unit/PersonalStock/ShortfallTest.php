@@ -49,6 +49,20 @@ final class ShortfallTest extends TestCase
         self::assertSame(200, $need[self::AMMO]);
     }
 
+    public function test_each_fit_needs_what_its_ships_lack_plus_whole_sets_for_the_missing(): void
+    {
+        $report = HangarReport::build([self::ship(1, [self::DCU => 1]), self::ship(2)], [self::fit()], [1 => 4], new FitMatcher(), static fn (): bool => true);
+
+        $rows = Shortfall::needByFit($report->fits, $report->problems);
+
+        $lacking = array_sum(array_map(static fn (array $p): int => $p['match']->itemsToAdd(), $report->problems));
+        self::assertCount(1, $rows);
+        self::assertSame(2, $rows[0]['ships']);
+        self::assertSame($lacking + 2 * array_sum(Shortfall::itemsOf(self::fit())), $rows[0]['items']);
+        self::assertSame([], Shortfall::needByFit(
+            HangarReport::build([self::ship(1, [self::DCU => 1])], [self::fit()], [1 => 1], new FitMatcher(), static fn (): bool => true)->fits, []));
+    }
+
     public function test_nothing_missing_and_nothing_to_fix_needs_nothing(): void
     {
         $report = HangarReport::build([self::ship(1, [self::DCU => 1])], [self::fit()], [1 => 1], new FitMatcher(), static fn (): bool => true);

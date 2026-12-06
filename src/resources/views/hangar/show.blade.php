@@ -86,24 +86,72 @@
       $emptyFits = array_values(array_filter($fitRows, static fn (array $row): bool => $View::emptyRow($row, $row['ledger'])));
     @endphp
     @if($result['hasOffice'])
+      @php
+        $Short = \Goemktg\Seat\SeatCustomPlugin\Support\PersonalStock\Shortfall::class;
+        $addText = $Short::copyText($totals['add'], $result['names']);
+        $removeText = $Short::copyText($totals['remove'], $result['names']);
+        $byFit = $Short::needByFit($report->fits, $report->problems);
+        $shortTabs = [
+          ['id' => 'get', 'label' => 'Still to get', 'count' => count($result['toGet'])],
+          ['id' => 'add', 'label' => 'Add to ships', 'count' => count($totals['add'])],
+          ['id' => 'remove', 'label' => 'Remove from ships', 'count' => count($totals['remove'])],
+          ['id' => 'fit', 'label' => 'By fit', 'count' => count($byFit)],
+        ];
+      @endphp
       <div class="card cp-shortfall">
-        <div class="card-header d-flex flex-wrap align-items-center">
-          <h2 class="card-title mr-auto">Still to get</h2>
-          @if($result['toGet'] !== [])
-            <span class="small text-muted mr-2">{{ count($result['toGet']) }} {{ count($result['toGet']) === 1 ? 'kind' : 'kinds' }} · all fits together</span>
-            <button type="button" class="btn btn-sm btn-primary" id="cp-short-copy" data-cp-copy="#cp-short-text"><i class="far fa-copy mr-1" aria-hidden="true"></i><span>Copy all</span></button>
-          @endif
+        <div class="card-header">
+          <ul class="nav nav-tabs card-header-tabs" role="tablist">
+            @foreach($shortTabs as $i => $tab)
+              <li class="nav-item" role="presentation">
+                <a class="nav-link {{ $i === 0 ? 'active' : '' }}" id="cp-short-{{ $tab['id'] }}-tab" data-toggle="tab" href="#cp-short-{{ $tab['id'] }}" role="tab" aria-controls="cp-short-{{ $tab['id'] }}" aria-selected="{{ $i === 0 ? 'true' : 'false' }}">
+                  {{ $tab['label'] }} <span class="badge {{ $tab['count'] > 0 ? ($i === 0 ? 'badge-danger' : 'badge-secondary') : 'badge-light' }}">{{ $tab['count'] }}</span>
+                </a>
+              </li>
+            @endforeach
+          </ul>
         </div>
-        <div class="card-body">
-          @if($result['toGet'] === [])
-            <p class="text-muted mb-0">Nothing to get: the ships and parts in this corporation hangar cover the targets.</p>
-          @else
-            <p class="small text-muted mb-2">Ships still missing count as whole fits; assembled ships count by their fitted modules; less the loose parts in this staging's corporation hangar (all divisions, containers included).</p>
-            <label for="cp-short-text" class="sr-only">Items still to get, one name and quantity per line</label>
-            <textarea id="cp-short-text" class="form-control cp-short-text" readonly rows="{{ min(12, max(4, count($result['toGet']))) }}">{{ $result['copyText'] }}</textarea>
-          @endif
-          <div class="sr-only" role="status" aria-live="polite" id="cp-short-status"></div>
+        <div class="tab-content">
+          <div class="tab-pane active card-body" id="cp-short-get" role="tabpanel" aria-labelledby="cp-short-get-tab">
+            @if($result['toGet'] === [])
+              <p class="text-muted mb-0">Nothing to get: the ships and parts in this corporation hangar cover the targets.</p>
+            @else
+              <p class="small text-muted mb-2">All fits together. Ships still missing count as whole fits; assembled ships count by their fitted modules; less the loose parts in this staging's corporation hangar (all divisions, containers included).</p>
+              @include('custom-plugin::hangar._short_list', ['id' => 'cp-short-text', 'text' => $result['copyText'], 'label' => 'Items still to get, one name and quantity per line'])
+            @endif
+          </div>
+          <div class="tab-pane card-body" id="cp-short-add" role="tabpanel" aria-labelledby="cp-short-add-tab">
+            @if($totals['add'] === [])
+              <p class="text-muted mb-0">No assembled ship lacks anything.</p>
+            @else
+              <p class="small text-muted mb-2">What the ships to fix still lack, all together. Loose parts in the hangar are not taken off, so you can fit from them.</p>
+              @include('custom-plugin::hangar._short_list', ['id' => 'cp-short-add-text', 'text' => $addText, 'label' => 'Items to add to the ships, one name and quantity per line'])
+            @endif
+          </div>
+          <div class="tab-pane card-body" id="cp-short-remove" role="tabpanel" aria-labelledby="cp-short-remove-tab">
+            @if($totals['remove'] === [])
+              <p class="text-muted mb-0">Nothing to remove from the ships.</p>
+            @else
+              <p class="small text-muted mb-2">What the ships to fix carry that their fit does not, all together.</p>
+              @include('custom-plugin::hangar._short_list', ['id' => 'cp-short-remove-text', 'text' => $removeText, 'label' => 'Items to remove from the ships, one name and quantity per line'])
+            @endif
+          </div>
+          <div class="tab-pane card-body" id="cp-short-fit" role="tabpanel" aria-labelledby="cp-short-fit-tab">
+            @if($byFit === [])
+              <p class="text-muted mb-0">No fit needs anything.</p>
+            @else
+              <p class="small text-muted mb-2">What each fit needs before any loose parts are taken off (the loose parts are shared by all fits).</p>
+              <table class="table table-sm mb-0">
+                <thead><tr><th scope="col">Fit</th><th scope="col" class="text-right">Ships to get</th><th scope="col" class="text-right">Items</th></tr></thead>
+                <tbody>
+                  @foreach($byFit as $row)
+                    <tr><td>{{ $row['name'] }}</td><td class="text-right cp-num">{{ $row['ships'] }}</td><td class="text-right cp-num">{{ number_format($row['items']) }}</td></tr>
+                  @endforeach
+                </tbody>
+              </table>
+            @endif
+          </div>
         </div>
+        <div class="sr-only" role="status" aria-live="polite" id="cp-short-status"></div>
       </div>
     @endif
     <div class="row cp-hangar">
@@ -140,26 +188,6 @@
                       <button type="button" class="btn btn-sm btn-default mb-2" id="cp-accepted-toggle" aria-pressed="false">Show accepted differences</button>
                     @endif
                   </div>
-                  @if($totals['add'] !== [] || $totals['remove'] !== [])
-                    <details class="cp-shopping" @if(count($totals['add']) + count($totals['remove']) <= 8) open @endif>
-                      <summary>All ships together</summary>
-                      <dl class="cp-strip mt-2 mb-0">
-                        @foreach([['To add', $totals['add'], 'badge-danger', '+', 'Add'], ['To remove', $totals['remove'], 'badge-warning', '−', 'Remove']] as [$label, $lines, $badge, $sign, $verb])
-                          @if($lines !== [])
-                            <div class="cp-strip-row">
-                              <dt>{{ $label }}</dt>
-                              <dd>
-                                @foreach($lines as $typeId => $count)
-                                  <span class="badge cp-chip {{ $badge }}"><span aria-hidden="true">{{ $sign }}</span><span class="sr-only">{{ $verb }}</span>
-                                    {{ $result['names'][$typeId] ?? ('Type #' . $typeId) }}@if($count > 1) ×{{ number_format($count) }}@endif</span>
-                                @endforeach
-                              </dd>
-                            </div>
-                          @endif
-                        @endforeach
-                      </dl>
-                    </details>
-                  @endif
                 </div>
               @endif
               @if($doctrineTabs)
@@ -428,7 +456,7 @@
     .cp-short-text { font-family: SFMono-Regular, Consolas, monospace; font-size: .85rem; resize: vertical; }
     .cp-totals { padding: 1rem 1.25rem .5rem; border-bottom: 1px solid rgba(0,0,0,.125); }
     .cp-hangar details > summary { cursor: pointer; min-height: 1.5rem; padding: .125rem 0; }
-    .cp-shopping > summary, .cp-accepted > summary { font-size: .8125rem; opacity: .8; }
+    .cp-accepted > summary { font-size: .8125rem; opacity: .8; }
     .cp-accepted { margin-top: .375rem; }
     .cp-doctrines { padding: .75rem 1.25rem 0; gap: .25rem; }
     .cp-pager { padding: .75rem 1.25rem; border-top: 1px solid rgba(0,0,0,.125); }
@@ -482,7 +510,7 @@
         }
         return;
       }
-      var shortCopy = target.closest('#cp-short-copy');
+      var shortCopy = target.closest('.cp-short-copy');
       if (shortCopy) {
         var box = document.querySelector(shortCopy.getAttribute('data-cp-copy'));
         var shortLabel = shortCopy.querySelector('span');

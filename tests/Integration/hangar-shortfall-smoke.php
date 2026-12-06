@@ -86,7 +86,10 @@ $compiled = app('blade.compiler')->compileString(file_get_contents('/plugin/src/
 $tmp = tempnam(sys_get_temp_dir(), 'bl'); file_put_contents($tmp, $compiled);
 exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $code); unlink($tmp);
 check('show.blade.php compiles to valid php', $code === 0, implode(' ', $out));
-check('card has the copy button and the list box', str_contains($compiled, 'cp-short-copy') && str_contains($compiled, 'cp-short-text'));
+check('card has the four tabs and the shared list box', str_contains($compiled, 'cp-short-add') && str_contains($compiled, 'cp-short-remove') && str_contains($compiled, 'cp-short-fit') && str_contains($compiled, '_short_list'));
+check('the old All ships together fold is gone', ! str_contains($compiled, 'All ships together') && ! str_contains($compiled, 'cp-shopping'));
+$list = view('custom-plugin::hangar._short_list', ['id' => 'x', 'text' => "A 1\nB 2", 'label' => 'l'])->render();
+check('list box renders with a copy button', str_contains($list, 'cp-short-copy') && str_contains($list, 'A 1'));
 
 echo $fail === 0 ? "ALL PASS\n" : "$fail FAILED\n";
 exit($fail === 0 ? 0 : 1);

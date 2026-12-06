@@ -62,6 +62,33 @@ final class Shortfall
     }
 
     /**
+     * What each fit needs before any stock is taken off (the stock is shared by all fits, so a fit's own
+     * "short" would be a guess): the parts its assembled ships still lack plus the whole fit for each missing ship.
+     *
+     * @param  list<array{fitId: int, name: string, missing: int, fit: CompiledFit}>  $fitRows  from HangarReport
+     * @param  iterable<array{match: \Goemktg\Seat\SeatCustomPlugin\Conformance\MatchResult}>  $problems
+     * @return list<array{fitId: int, name: string, items: int, ships: int}>  fits that need something, in fit order
+     */
+    public static function needByFit(array $fitRows, iterable $problems): array
+    {
+        $lacking = [];
+        foreach ($problems as $problem) {
+            $id = $problem['match']->fit->id;
+            $lacking[$id] = ($lacking[$id] ?? 0) + $problem['match']->itemsToAdd();
+        }
+        $out = [];
+        foreach ($fitRows as $row) {
+            $missing = max(0, $row['missing']);
+            $items = ($lacking[$row['fitId']] ?? 0) + ($missing > 0 ? $missing * array_sum(self::itemsOf($row['fit'])) : 0);
+            if ($items > 0) {
+                $out[] = ['fitId' => $row['fitId'], 'name' => $row['name'], 'items' => $items, 'ships' => $missing];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Needed minus what is in stock, only what is still short, most short first.
      *
      * @param  array<int, int>  $need
