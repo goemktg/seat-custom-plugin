@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Goemktg\Seat\SeatCustomPlugin\Services;
 
+use Goemktg\Seat\SeatCustomPlugin\Conformance\RigTiers;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -56,6 +57,29 @@ class SdeTypes
             ->pluck('typeName', 'typeID')
             ->mapWithKeys(static fn ($name, $id) => [(int) $id => (string) $name])
             ->all();
+    }
+
+    /**
+     * Tech level and family of the given rigs, for telling a Tech 1 rig from its Tech 2 version.
+     *
+     * @param  list<int>  $typeIds
+     * @return array<int, array{family: string, tier: int}>
+     */
+    public function rigTiers(array $typeIds): array
+    {
+        $typeIds = array_values(array_unique(array_map('intval', $typeIds)));
+        if ($typeIds === []) {
+            return [];
+        }
+
+        $rows = [];
+        foreach (array_chunk($typeIds, 500) as $chunk) {
+            foreach (DB::table('invTypes')->whereIn('typeID', $chunk)->get(['typeID', 'typeName', 'groupID']) as $row) {
+                $rows[] = ['typeId' => (int) $row->typeID, 'name' => (string) $row->typeName, 'groupId' => (int) $row->groupID];
+            }
+        }
+
+        return RigTiers::fromRows($rows);
     }
 
     /**

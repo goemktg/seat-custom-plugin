@@ -67,7 +67,7 @@
   <details class="cp-accepted">
     <summary>{{ $match->acceptedCount() }} accepted {{ $match->acceptedCount() === 1 ? 'difference' : 'differences' }}</summary>
     <dl class="cp-strip mb-0 mt-1">
-      @foreach([['Refit', $match->refits, 'Fitted, counts as the cargo refit:'], ['In cargo', $match->stowed, 'In cargo, counts as fitted:']] as [$label, $lines, $srLabel])
+      @foreach([['Refit', $match->refits, 'Fitted, counts as the cargo refit:'], ['In cargo', $match->stowed, 'In cargo, counts as fitted:'], ['Loaded', $match->loaded, 'Loaded, counts as the cargo charge:']] as [$label, $lines, $srLabel])
         @if($lines !== [])
           <div class="cp-strip-row cp-strip-quiet">
             <dt title="{{ rtrim($srLabel, ':') }}">{{ $label }}</dt>
@@ -80,6 +80,18 @@
           </div>
         @endif
       @endforeach
+      @if($match->rigTiers !== [])
+        <div class="cp-strip-row cp-strip-quiet">
+          <dt title="Rig tech level differs">Rig</dt>
+          <dd>
+            <span class="sr-only">Rig tech level differs, counts as the fit's rig:</span>
+            @foreach($match->rigTiers as $line)
+              <span class="badge cp-chip badge-light">{{ $names[$line['typeId']] ?? ('Type #' . $line['typeId']) }}@if($line['count'] > 1) ×{{ number_format($line['count']) }}@endif
+                · Rig tech level differs (fit T{{ $line['fitTier'] }}, ship T{{ $line['shipTier'] }})</span>
+            @endforeach
+          </dd>
+        </div>
+      @endif
     </dl>
   </details>
 @endif

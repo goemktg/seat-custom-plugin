@@ -95,4 +95,20 @@ final class ShortfallTest extends TestCase
     {
         self::assertSame([1 => 5, 2 => 1], Shortfall::merge([[1 => 2], [1 => 3, 2 => 1], []]));
     }
+
+    public function test_loaded_charges_and_rig_tech_differences_are_not_counted_as_lacking(): void
+    {
+        // the fit carries the ammo in cargo and wants rig 301; the ship has it loaded and rig 303, the other tech level
+        $ship = new ShipSnapshot(1, self::HULL, 'Mine', 1, ['low' => [self::DCU => 1], 'mid' => [], 'high' => [], 'rig' => [303 => 2]], [], [], [], [], [self::AMMO => 100]);
+        $matcher = new FitMatcher([self::RIG => ['family' => 'g|rig', 'tier' => 1], 303 => ['family' => 'g|rig', 'tier' => 2]]);
+
+        $report = HangarReport::build([$ship], [self::fit()], [1 => 1], $matcher, static fn (): bool => true);
+
+        self::assertSame([], $report->problems);
+        self::assertSame([], Shortfall::needed($report->fits, $report->problems));
+
+        $without = HangarReport::build([$ship], [self::fit()], [1 => 1], new FitMatcher(), static fn (): bool => true);
+        // with no tech table the rigs still count as lacking (the loaded ammo needs no table)
+        self::assertSame([self::RIG => 2], HangarReport::totals($without->problems)['add']);
+    }
 }

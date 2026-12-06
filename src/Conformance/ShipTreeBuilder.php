@@ -86,6 +86,7 @@ final class ShipTreeBuilder
         $cargo = [];
         $container = [];
         $fleetContainer = [];
+        $loaded = [];
 
         // breadth-first walk: [row, bay, depth, root item id of the bay entry]
         $queue = [];
@@ -94,6 +95,9 @@ final class ShipTreeBuilder
             $section = self::slotSection($flag);
             if ($section !== null && (bool) $child['is_singleton']) {
                 self::add($slots[$section], (int) $child['type_id'], self::qty($child));
+            } elseif ($section !== null && $section !== 'rig') {
+                // a charge loaded in a module is listed with the module's slot flag, as a stack
+                self::add($loaded, (int) $child['type_id'], self::qty($child));
             }
             if (str_starts_with($flag, 'SubSystemSlot')) {
                 self::add($cargo, (int) $child['type_id'], self::qty($child));
@@ -131,7 +135,7 @@ final class ShipTreeBuilder
 
         return new ShipSnapshot(
             $shipId, (int) $ship['type_id'], $ship['name'] ?? null, $division,
-            $slots, $cargo, $container, $bays, $fleetContainer,
+            $slots, $cargo, $container, $bays, $fleetContainer, $loaded,
         );
     }
 
