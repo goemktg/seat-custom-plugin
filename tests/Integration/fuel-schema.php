@@ -75,7 +75,7 @@ $migration = require $file;
 
 DB::statement('SET FOREIGN_KEY_CHECKS = 0');
 foreach (['custom_plugin_fuel_marks', 'custom_plugin_fuel_stock_systems', 'custom_plugin_fuel_settings', 'users', 'corporation_structures', 'corporation_assets',
-    'character_assets', 'universe_structures', 'universe_stations', 'staStations', 'mapSolarSystems'] as $t) {
+    'character_assets', 'universe_structures', 'universe_stations', 'staStations', 'solar_systems'] as $t) {
     DB::statement("DROP TABLE IF EXISTS `$t`");
 }
 DB::statement('SET FOREIGN_KEY_CHECKS = 1');
@@ -86,7 +86,7 @@ DB::statement('CREATE TABLE character_assets (item_id BIGINT UNSIGNED PRIMARY KE
 DB::statement('CREATE TABLE universe_structures (structure_id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(255), solar_system_id INT)');
 DB::statement('CREATE TABLE universe_stations (station_id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(255), system_id INT)');
 DB::statement('CREATE TABLE staStations (stationID BIGINT UNSIGNED PRIMARY KEY, stationName VARCHAR(255), solarSystemID INT)');
-DB::statement('CREATE TABLE mapSolarSystems (solarSystemID INT PRIMARY KEY, solarSystemName VARCHAR(100))');
+DB::statement('CREATE TABLE solar_systems (system_id INT PRIMARY KEY, name VARCHAR(100))');
 
 $migration->up();
 $migration->up();
@@ -112,7 +112,7 @@ DB::table('custom_plugin_fuel_settings')->where('corporation_id', 5)->delete();
 $NOW = 1_800_000_000;
 $at = static fn (int $t): string => gmdate('Y-m-d H:i:s', $t);
 $corp = 77;
-DB::table('mapSolarSystems')->insert([['solarSystemID' => 100, 'solarSystemName' => 'Alpha'], ['solarSystemID' => 200, 'solarSystemName' => 'Beta']]);
+DB::table('solar_systems')->insert([['system_id' => 100, 'name' => 'Alpha'], ['system_id' => 200, 'name' => 'Beta']]);
 DB::table('staStations')->insert(['stationID' => 60000001, 'stationName' => 'Alpha Station', 'solarSystemID' => 100]);
 DB::table('universe_structures')->insert([
     ['structure_id' => 9001, 'name' => 'Drill One', 'solar_system_id' => 100], ['structure_id' => 9002, 'name' => 'Astra', 'solar_system_id' => 100],
