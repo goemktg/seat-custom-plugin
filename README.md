@@ -105,6 +105,29 @@ CUSTOM_PLUGIN_OAUTH_CLIENTS_FILE=/run/secrets/seat_oauth_clients
 
 It reads `seat_connector_users` directly because seat-connector 3.1.2's own `/api/v2/seat-connector/users` returns every field as null. Nothing is written.
 
+### Industry planner API
+
+Two read-only addresses for a production planner that SeAT's own `/api/v2` does not cover. Same middleware as the Discord link lookup above: a SeAT API token in `X-Token` (its allowed source address applies), `Accept: application/json` or no `Accept` header. Any SeAT API token can call them, so keep it as safe as a superuser password. Nothing is written.
+
+`GET /api/v2/custom-plugin/industry/roles/{user id}` returns the corporations the account is CEO or Director of, one line each (CEO wins when both apply):
+
+```json
+{"data": {"user_id": 12, "corporations": [
+  {"corporation_id": 501, "character_id": 101, "role": "ceo"},
+  {"corporation_id": 502, "character_id": 102, "role": "director"}]}}
+```
+
+Only characters currently linked to an active account count, in the corporation SeAT's affiliation says they are in. CEO is the corporation sheet's CEO; Director is the character's own `Director` role in scope `roles` (not the at-HQ, at-base or elsewhere scopes). A corporation SeAT holds no sheet of is left out. An inactive account gets an empty list, an unknown one `404`. The SeAT `admin` flag and SeAT roles give nothing here. SeAT learns of role and corporation changes only when it next refreshes them, and the two are refreshed separately: for that short while a character who has just changed corporation can still carry the old Director role.
+
+`GET /api/v2/custom-plugin/industry/blueprints/{character|corporation}/{id}?page=N` returns that owner's synced blueprints ordered by `item_id`, 1000 a page:
+
+```json
+{"data": [{"item_id": 701, "type_id": 46171, "quantity": -1, "runs": -1}],
+ "meta": {"owner": {"character": 101}, "current_page": 1, "last_page": 1, "total": 1}}
+```
+
+An owner with no blueprints gets one empty page. It does not check who is asking about whom: the caller decides which owners its user may see, for example from the roles address. A `page` that is not a positive number gets `422`.
+
 ## Installation
 
 Add `goemktg/seat-custom-plugin` to `SEAT_PLUGINS` in the SeAT environment and restart the SeAT containers. Migrations run on start.
@@ -134,6 +157,17 @@ The Discord link lookup API has the same kind of smoke check:
 
 ```sh
 docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.110 /plugin/tests/Integration/discord-links-seat-smoke.php
+```
+
+The industry planner API has a smoke check that runs SeAT's own migrations on an empty scratch MySQL or MariaDB and drives both addresses:
+
+```sh
+docker network create --internal industry-smoke
+docker run -d --rm --name industry-smoke-db --network industry-smoke -e MARIADB_ROOT_PASSWORD=scratch -e MARIADB_DATABASE=seat mariadb:10.11
+# once the database accepts connections:
+docker run --rm --network industry-smoke -e DB_HOST=industry-smoke-db -e DB_DATABASE=seat -e DB_USERNAME=root -e DB_PASSWORD=scratch \
+  -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.111 /plugin/tests/Integration/industry-seat-smoke.php
+docker stop industry-smoke-db && docker network rm industry-smoke
 ```
 
 `tests/Integration/hangar-shortfall-smoke.php` checks the Hangar Check shortfall list, the numbers read from ship names, duplicates and the page markup against made-up corporation assets (same command, no network needed).

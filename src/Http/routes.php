@@ -162,4 +162,12 @@ Route::group([
 ], function (): void {
     Route::get('/discord-links', 'DiscordLinkController@index')
         ->name('custom-plugin.api.discord-links');
+
+    // For the industry planner, see IndustryController
+    Route::get('/industry/roles/{sub}', 'IndustryController@roles')
+        ->where('sub', '[1-9][0-9]{0,18}')
+        ->name('custom-plugin.api.industry.roles');
+    Route::get('/industry/blueprints/{kind}/{id}', 'IndustryController@blueprints')
+        ->where(['kind' => 'character|corporation', 'id' => '[1-9][0-9]{0,18}'])
+        ->name('custom-plugin.api.industry.blueprints');
 });
