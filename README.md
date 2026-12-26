@@ -117,7 +117,7 @@ Two read-only addresses for a production planner that SeAT's own `/api/v2` does 
   {"corporation_id": 502, "character_id": 102, "role": "director"}]}}
 ```
 
-Only characters currently linked to an active account count, in the corporation SeAT's affiliation says they are in. CEO is the corporation sheet's CEO; Director is the character's own `Director` role in scope `roles` (not the at-HQ, at-base or elsewhere scopes). A corporation SeAT holds no sheet of is left out. An inactive account gets an empty list, an unknown one `404`. The SeAT `admin` flag and SeAT roles give nothing here. SeAT learns of role and corporation changes only when it next refreshes them, and the two are refreshed separately: for that short while a character who has just changed corporation can still carry the old Director role.
+Only characters currently linked to an active account count, in the corporation SeAT's affiliation says they are in. CEO is the corporation sheet's CEO. Director needs both the character's own `Director` role in scope `roles` (not the at-HQ, at-base or elsewhere scopes) and the current corporation's member role list naming the character (type `roles`), which SeAT syncs with a director's token holding `esi-corporations.read_corporation_membership.v1`: the character's own record names no corporation and can outlive a move. A corporation SeAT holds no sheet of is left out. An inactive account gets an empty list, an unknown one `404`. The SeAT `admin` flag and SeAT roles give nothing here. SeAT learns of role and corporation changes only when it next refreshes them.
 
 `GET /api/v2/custom-plugin/industry/blueprints/{character|corporation}/{id}?page=N` returns that owner's synced blueprints ordered by `item_id`, 1000 a page:
 

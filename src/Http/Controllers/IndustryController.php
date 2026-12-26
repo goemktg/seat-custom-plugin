@@ -11,6 +11,7 @@ use Seat\Eveapi\Models\Character\CharacterBlueprint;
 use Seat\Eveapi\Models\Character\CharacterRole;
 use Seat\Eveapi\Models\Corporation\CorporationBlueprint;
 use Seat\Eveapi\Models\Corporation\CorporationInfo;
+use Seat\Eveapi\Models\Corporation\CorporationRole;
 use Seat\Web\Http\Controllers\Controller;
 use Seat\Web\Models\User;
 
@@ -48,10 +49,17 @@ class IndustryController extends Controller
             ->pluck('character_id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
+        $listed = CorporationRole::whereIn('character_id', $directors)
+            ->whereIn('corporation_id', array_values($corporations))
+            ->where('type', 'roles')
+            ->where('role', 'Director')
+            ->get(['corporation_id', 'character_id'])
+            ->map(static fn ($row): array => [(int) $row->corporation_id, (int) $row->character_id])
+            ->all();
 
         return response()->json(['data' => [
             'user_id' => (int) $user->id,
-            'corporations' => IndustryRoles::of($corporations, $ceos, $directors),
+            'corporations' => IndustryRoles::of($corporations, $ceos, $directors, $listed),
         ]]);
     }
 

@@ -56,6 +56,15 @@ put('universe_names', ['entity_id' => 999, 'name' => 'other ceo', 'category' => 
 $role = fn ($character, $name, $scope = 'roles') => put('character_roles', ['character_id' => $character, 'role' => $name, 'scope' => $scope]);
 $role(101, 'Director'); $role(102, 'Director'); $role(103, 'Director');
 $role(141, 'Director', 'roles_at_hq'); $role(141, 'Factory_Manager');
+// the corporations' own member role lists, as synced with a director's token
+$listed = fn ($corporation, $character, $type = 'roles') => put('corporation_roles', ['corporation_id' => $corporation, 'character_id' => $character, 'type' => $type, 'role' => 'Director']);
+$listed(501, 101); $listed(502, 102); $listed(503, 103); $listed(502, 141, 'grantable_roles');
+// 151 was a Director of 501, is now an ordinary member of 502, and its old character role row was never removed
+put('users', ['id' => 15, 'name' => 'user15', 'active' => true, 'main_character_id' => 151]);
+put('refresh_tokens', ['character_id' => 151, 'user_id' => 15, 'scopes' => '[]']);
+put('character_infos', ['character_id' => 151, 'name' => 'pilot151']);
+put('character_affiliations', ['character_id' => 151, 'corporation_id' => 502]);
+$role(151, 'Director'); $listed(501, 151);
 $print = fn ($table, $owner, $item, $type, $quantity, $runs) => put($table, $owner + ['item_id' => $item, 'type_id' => $type, 'quantity' => $quantity, 'runs' => $runs, 'location_flag' => 'Hangar']);
 $print('character_blueprints', ['character_id' => 101], 702, 21012, -2, 10);
 $print('character_blueprints', ['character_id' => 101], 701, 46171, -1, -1);
@@ -63,7 +72,7 @@ $print('character_blueprints', ['character_id' => 141], 703, 21012, -1, -1);
 $print('corporation_blueprints', ['corporation_id' => 502], 801, 21012, 3, -1);
 for ($i = 1; $i <= 1001; $i++) $print('corporation_blueprints', ['corporation_id' => 501], 10000 + $i, 46171, -2, $i);
 DB::statement('set foreign_key_checks = 1');
-$rows = fn () => array_map(fn ($t) => DB::table($t)->count(), ['users', 'refresh_tokens', 'character_roles', 'character_blueprints', 'corporation_blueprints']);
+$rows = fn () => array_map(fn ($t) => DB::table($t)->count(), ['users', 'refresh_tokens', 'character_roles', 'corporation_roles', 'character_blueprints', 'corporation_blueprints']);
 $before = $rows();
 
 $fail = 0;
@@ -101,6 +110,7 @@ check('character blueprints: only its own, by item_id', $is($r, 200, $page([$row
 
 $r = send($roles(13)); check('inactive account: no office', $is($r, 200, ['data' => ['user_id' => 13, 'corporations' => []]]), $show($r));
 $r = send($roles(14)); check('Director only at HQ: no office', $is($r, 200, ['data' => ['user_id' => 14, 'corporations' => []]]), $show($r));
+$r = send($roles(15)); check('Director role left over from a former corporation: no office', $is($r, 200, ['data' => ['user_id' => 15, 'corporations' => []]]), $show($r));
 $r = send($roles(999)); check('unknown user: 404', $is($r, 404, ['message' => 'user not found']), $show($r));
 foreach (['0', '012', 'abc', '-1', '9999999999999999999'] as $bad) {
     check("bad user id $bad: 404", send($roles($bad))->getStatusCode() === 404);
