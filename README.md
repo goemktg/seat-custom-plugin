@@ -159,6 +159,10 @@ The Discord link lookup API has the same kind of smoke check:
 docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.110 /plugin/tests/Integration/discord-links-seat-smoke.php
 ```
 
+`tests/Integration/hangar-shortfall-smoke.php` checks the Hangar Check shortfall list, the numbers read from ship names, duplicates and the page markup against made-up corporation assets (same command, no network needed).
+
+`tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.
+
 The industry planner API has a smoke check that runs SeAT's own migrations on an empty scratch MySQL or MariaDB and drives both addresses:
 
 ```sh
@@ -169,7 +173,3 @@ docker run --rm --network industry-smoke -e DB_HOST=industry-smoke-db -e DB_DATA
   -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.111 /plugin/tests/Integration/industry-seat-smoke.php
 docker stop industry-smoke-db && docker network rm industry-smoke
 ```
-
-`tests/Integration/hangar-shortfall-smoke.php` checks the Hangar Check shortfall list, the numbers read from ship names, duplicates and the page markup against made-up corporation assets (same command, no network needed).
-
-`tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.
