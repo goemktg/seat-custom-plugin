@@ -45,6 +45,8 @@ Your own applications (the intel archive, SRP and so on) can sign their users in
 
 `sub` is the SeAT user id as a string, and stays the same when the main character changes; identify accounts by it. `roles` are the user's SeAT roles in id order, including roles given through squads (SeAT copies those onto the user). `admin` is true for a SeAT administrator, who passes every SeAT permission check whatever their roles. Each application decides from these what the user may do there. Every registered application sees all of the user's roles and their titles, so register only applications you trust with that list.
 
+While someone uses SeAT's "impersonate user" feature, the authorize endpoint sees the impersonated user. Signing in to an application then signs in as that user: userinfo returns their `sub` and roles, and the application records what is done there as theirs. This is intended.
+
 The token endpoint accepts either form of client authentication from RFC 6749 section 2.3.1: HTTP Basic (`client_secret_basic`, with `client_id` and `client_secret` each form-encoded before they are joined), or `client_id` and `client_secret` in the form body (`client_secret_post`, `application/x-www-form-urlencoded`). Sending both is `400 invalid_request`. A failed HTTP Basic attempt gets `401 invalid_client` with `WWW-Authenticate: Basic realm="SeAT"`, and a failed form attempt gets `401 invalid_client`. JSON bodies are refused.
 
 Authorize allows 30 requests a minute for each application and user, so a page that keeps sending the browser to one application cannot use up the user's sign-in to the others. Token and userinfo answer `429` with `Retry-After` when a budget is used up. Requests without valid client credentials or a valid bearer token count per address: 30 a minute for token and 60 for userinfo. Requests with them count per application: 120 a minute for token, and 60 a minute for userinfo for each user. Callers that share an address behind a proxy therefore cannot lock an application out, and one application cannot use up another's budget.
@@ -105,6 +107,29 @@ CUSTOM_PLUGIN_OAUTH_CLIENTS_FILE=/run/secrets/seat_oauth_clients
 
 It reads `seat_connector_users` directly because seat-connector 3.1.2's own `/api/v2/seat-connector/users` returns every field as null. Nothing is written.
 
+### Industry planner API
+
+Two read-only addresses for a production planner that SeAT's own `/api/v2` does not cover. Same middleware as the Discord link lookup above: a SeAT API token in `X-Token` (its allowed source address applies), `Accept: application/json` or no `Accept` header. Any SeAT API token can call them, so keep it as safe as a superuser password. Nothing is written.
+
+`GET /api/v2/custom-plugin/industry/roles/{user id}` returns the corporations the account is CEO or Director of, one line each (CEO wins when both apply):
+
+```json
+{"data": {"user_id": 12, "corporations": [
+  {"corporation_id": 501, "character_id": 101, "role": "ceo"},
+  {"corporation_id": 502, "character_id": 102, "role": "director"}]}}
+```
+
+Only characters currently linked to an active account count, in the corporation SeAT's affiliation says they are in. CEO is the corporation sheet's CEO. Director needs both the character's own `Director` role in scope `roles` (not the at-HQ, at-base or elsewhere scopes) and the current corporation's member role list naming the character (type `roles`), which SeAT syncs with a director's token holding `esi-corporations.read_corporation_membership.v1`: the character's own record names no corporation and can outlive a move. A corporation SeAT holds no sheet of is left out. An inactive account gets an empty list, an unknown one `404`. The SeAT `admin` flag and SeAT roles give nothing here. SeAT learns of role and corporation changes only when it next refreshes them. A newly appointed or newly linked Director is recognised only once SeAT has refreshed both the character's and the corporation's roles, which can take an hour or more; after a change of CEO the sheet can name the previous one for up to a day.
+
+`GET /api/v2/custom-plugin/industry/blueprints/{character|corporation}/{id}?page=N` returns that owner's synced blueprints ordered by `item_id`, 1000 a page:
+
+```json
+{"data": [{"item_id": 701, "type_id": 46171, "quantity": -1, "runs": -1}],
+ "meta": {"owner": {"character": 101}, "current_page": 1, "last_page": 1, "total": 1}}
+```
+
+An owner with no blueprints gets one empty page. It does not check who is asking about whom: the caller decides which owners its user may see, for example from the roles address. A `page` that is not a positive number gets `422`.
+
 ## Installation
 
 Add `goemktg/seat-custom-plugin` to `SEAT_PLUGINS` in the SeAT environment and restart the SeAT containers. Migrations run on start.
@@ -139,3 +164,14 @@ docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eve
 `tests/Integration/hangar-shortfall-smoke.php` checks the Hangar Check shortfall list, the numbers read from ship names, duplicates and the page markup against made-up corporation assets (same command, no network needed).
 
 `tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.
+
+The industry planner API has a smoke check that runs SeAT's own migrations on an empty scratch MySQL or MariaDB and drives both addresses:
+
+```sh
+docker network create --internal industry-smoke
+docker run -d --rm --name industry-smoke-db --network industry-smoke -e MARIADB_ROOT_PASSWORD=scratch -e MARIADB_DATABASE=seat mariadb:10.11
+# once the database accepts connections:
+docker run --rm --network industry-smoke -e DB_HOST=industry-smoke-db -e DB_DATABASE=seat -e DB_USERNAME=root -e DB_PASSWORD=scratch \
+  -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eveseat/seat:5.0.111 /plugin/tests/Integration/industry-seat-smoke.php
+docker stop industry-smoke-db && docker network rm industry-smoke
+```
