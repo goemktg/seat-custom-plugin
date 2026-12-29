@@ -109,7 +109,7 @@ It reads `seat_connector_users` directly because seat-connector 3.1.2's own `/ap
 
 ### Industry planner API
 
-Two read-only addresses for a production planner that SeAT's own `/api/v2` does not cover. Same middleware as the Discord link lookup above: a SeAT API token in `X-Token` (its allowed source address applies), `Accept: application/json` or no `Accept` header. Any SeAT API token can call them, so keep it as safe as a superuser password. Nothing is written.
+Three read-only addresses for a production planner that SeAT's own `/api/v2` does not cover. Same middleware as the Discord link lookup above: a SeAT API token in `X-Token` (its allowed source address applies), `Accept: application/json` or no `Accept` header. Any SeAT API token can call them, so keep it as safe as a superuser password. Nothing is written.
 
 `GET /api/v2/custom-plugin/industry/roles/{user id}` returns the corporations the account is CEO or Director of, one line each (CEO wins when both apply):
 
@@ -129,6 +129,18 @@ Only characters currently linked to an active account count, in the corporation 
 ```
 
 An owner with no blueprints gets one empty page. It does not check who is asking about whom: the caller decides which owners its user may see, for example from the roles address. A `page` that is not a positive number gets `422`.
+
+`GET /api/v2/custom-plugin/industry/locations/{character|corporation}/{id}?page=N` returns all of that owner's synced assets (ships, containers and office folders included) ordered by `item_id`, 1000 a page:
+
+```json
+{"data": [{"item_id": 9001, "type_id": 34, "quantity": 5, "location_id": 60003760, "location_type": "station", "location_flag": "Hangar"}],
+ "meta": {"owner": {"character": 101}, "current_page": 1, "last_page": 1, "total": 1, "name": "pilot101",
+   "assets_at": 1798502400, "jobs_at": null, "locations": [{"id": 60003760, "name": "Jita IV - Moon 4 - Caldari Navy Assembly Plant"}]}}
+```
+
+`name` (the owner's, `null` if SeAT has none) and `locations` (the stations and structures the assets sit in directly, by id, only those SeAT has a name for) are on page 1 only. A `location_id` that is another row's `item_id` is inside that item.
+
+`assets_at` and `jobs_at` are the Unix times at which SeAT's last successful asset and industry job runs for that owner started. SeAT keeps no such times, so the plugin records them as the runs finish: both are `null` until the first successful run after this version is installed, and stay `null` if SeAT cannot run that job for the owner. A run SeAT skipped, delayed or that failed changes nothing. SeAT rewrites the assets in place while a run is going on, so pages read then can repeat or miss rows: drop repeats by `item_id`, and read again once `assets_at` moves. The recording hooks Laravel's command bus (`pipeThrough`); another package that replaces the bus pipes would leave the times standing still.
 
 ## Installation
 
@@ -165,7 +177,7 @@ docker run --rm --network none -v "$PWD":/plugin:ro --entrypoint php ghcr.io/eve
 
 `tests/Integration/doctrine-gone-smoke.php` checks the same way what a sync does with a doctrine the doctrine site no longer has.
 
-The industry planner API has a smoke check that runs SeAT's own migrations on an empty scratch MySQL or MariaDB and drives both addresses:
+The industry planner API has a smoke check that runs SeAT's own migrations on an empty scratch MySQL or MariaDB and drives the addresses:
 
 ```sh
 docker network create --internal industry-smoke

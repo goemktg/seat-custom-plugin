@@ -36,16 +36,32 @@ class Locations
         if ($locationIds === []) {
             return [];
         }
-        $names = DB::table('universe_stations')->whereIn('station_id', $locationIds)->pluck('name', 'station_id')->all()
-            + DB::table('universe_structures')->whereIn('structure_id', $locationIds)->pluck('name', 'structure_id')->all()
-            // NPC stations are also in the SDE even before SeAT resolves them from ESI
-            + DB::table('staStations')->whereIn('stationID', $locationIds)->pluck('stationName', 'stationID')->all();
+        $names = $this->known($locationIds);
 
         $out = [];
         foreach ($locationIds as $id) {
             $out[$id] = (string) ($names[$id] ?? ('Location #' . $id));
         }
         asort($out, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $out;
+    }
+
+    /**
+     * The names of those ids that are a station or structure SeAT knows; the others are left out.
+     *
+     * @param  list<int>  $locationIds
+     * @return array<int, string> location id => name
+     */
+    public function known(array $locationIds): array
+    {
+        $out = [];
+        foreach (array_chunk($locationIds, 1000) as $chunk) {
+            $out += DB::table('universe_stations')->whereIn('station_id', $chunk)->pluck('name', 'station_id')->all()
+                + DB::table('universe_structures')->whereIn('structure_id', $chunk)->pluck('name', 'structure_id')->all()
+                // NPC stations are also in the SDE even before SeAT resolves them from ESI
+                + DB::table('staStations')->whereIn('stationID', $chunk)->pluck('stationName', 'stationID')->all();
+        }
 
         return $out;
     }
