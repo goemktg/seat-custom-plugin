@@ -170,7 +170,7 @@ final class FakeResponse implements Seat\Services\Contracts\EsiResponse {
     public function getHeaderLine(string $name): string { return ''; }
     public function hasHeader(string $name): bool { return false; }
     public function expired(): bool { return false; }
-    public function getPagesCount(): ?int { return 1; }
+    public function getPagesCount(): ?int { return FakeEsi::$pages; }
     public function getStatusCode(): int { return 200; }
     public function isFailed(): bool { return false; }
     public function getBody(): object|array { return $this->body; }
@@ -179,6 +179,9 @@ final class FakeResponse implements Seat\Services\Contracts\EsiResponse {
 }
 final class FakeEsi implements Seat\Services\Contracts\EsiClient {
     public static bool $down = false;
+    public static int $pages = 1;
+    public static ?int $failingPage = null;
+    private int $page = 1;
     public function getAuthentication(): Seat\Services\Contracts\EsiToken { throw new LogicException(); }
     public function setAuthentication(Seat\Services\Contracts\EsiToken $authentication): self { return $this; }
     public function isAuthenticated(): bool { return false; }
@@ -189,10 +192,10 @@ final class FakeEsi implements Seat\Services\Contracts\EsiClient {
     public function getBody(): array { return []; }
     public function setBody(array $body): self { return $this; }
     public function invoke(string $method, string $uri, array $uri_data = []): Seat\Services\Contracts\EsiResponse {
-        if (self::$down) throw new RuntimeException('ESI is down');
+        if (self::$down || $this->page === self::$failingPage) throw new RuntimeException('ESI is down');
         return new FakeResponse([]);
     }
-    public function page(int $page): self { return $this; }
+    public function page(int $page): self { $this->page = $page; return $this; }
     public function getLogger(): Psr\Log\LoggerInterface { return new Psr\Log\NullLogger(); }
     public function getCache(): Psr\SimpleCache\CacheInterface { return cache()->store(); }
     public function getValidAccessToken(): string { return 'x'; }
@@ -236,6 +239,20 @@ $run(); check('a later run moves the time on, one row each', $times() === 4 && D
 FakeEsi::$down = true;
 DB::table('custom_plugin_industry_refreshes')->update(['refreshed_at' => 1]);
 $run(); check('a failed run keeps the last successful time', DB::table('custom_plugin_industry_refreshes')->max('refreshed_at') === 1);
+// a partial run: the first page arrives, the second fails. SeAT pages both asset jobs and corporation industry jobs
+FakeEsi::$down = false; FakeEsi::$pages = 2; FakeEsi::$failingPage = 2;
+$errors = $run();
+$stamp = fn ($kind, $source) => (int) DB::table('custom_plugin_industry_refreshes')->where('owner_kind', $kind)->where('source', $source)->value('refreshed_at');
+check('a run that fails on page 2 keeps the last successful time', array_keys($errors) === ['character assets', 'corporation assets', 'corporation jobs']
+    && [$stamp('character', 'assets'), $stamp('corporation', 'assets'), $stamp('corporation', 'jobs')] === [1, 1, 1], json_encode($errors));
+
+// taking the table out again, for going back to the previous version
+$migration = '/plugin/src/database/migrations/2026_12_29_000001_create_custom_plugin_industry_refreshes_table.php';
+$tables = count(DB::select('show tables'));
+$console->call('migrate:rollback', ['--path' => $migration, '--realpath' => true, '--step' => 100000, '--force' => true]);
+check('rollback drops this table and no other', ! Illuminate\Support\Facades\Schema::hasTable('custom_plugin_industry_refreshes') && count(DB::select('show tables')) === $tables - 1, $console->output());
+$console->call('migrate', ['--force' => true]);
+check('migrate brings it back', Illuminate\Support\Facades\Schema::hasTable('custom_plugin_industry_refreshes'));
 
 // everything the planner asks for user 12, from SeAT's own addresses and this plugin's
 if (($out = getenv('OUT')) !== false) {
