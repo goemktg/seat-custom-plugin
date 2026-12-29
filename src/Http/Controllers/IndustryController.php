@@ -122,6 +122,8 @@ class IndustryController extends Controller
             ? CharacterAsset::where('character_id', $owner)
             : CorporationAsset::where('corporation_id', $owner);
 
+        // read before the rows, so a run ending meanwhile cannot stamp older rows as newer
+        $times = $refreshes->of($kind, $owner);
         $total = (clone $query)->count();
         $rows = (clone $query)->orderBy('item_id')
             ->forPage($page, self::PER_PAGE)
@@ -143,7 +145,6 @@ class IndustryController extends Controller
             ksort($names);
             $meta['name'] = $name === null ? null : (string) $name;
         }
-        $times = $refreshes->of($kind, $owner);
         $meta['assets_at'] = $times['assets'];
         $meta['jobs_at'] = $times['jobs'];
         if ($page === 1) {

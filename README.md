@@ -140,7 +140,7 @@ An owner with no blueprints gets one empty page. It does not check who is asking
 
 `name` (the owner's, `null` if SeAT has none) and `locations` (the stations and structures the assets sit in directly, by id, only those SeAT has a name for) are on page 1 only. A `location_id` that is another row's `item_id` is inside that item.
 
-`assets_at` and `jobs_at` are the Unix times at which SeAT's last successful asset and industry job runs for that owner started. SeAT keeps no such times, so the plugin records them as the runs finish: both are `null` until the first successful run after this version is installed, and stay `null` if SeAT cannot run that job for the owner. A run SeAT skipped, delayed or that failed changes nothing. The recording hooks Laravel's command bus (`pipeThrough`); another package that replaces the bus pipes would leave the times standing still.
+`assets_at` and `jobs_at` are the Unix times at which SeAT's last successful asset and industry job runs for that owner started. SeAT keeps no such times, so the plugin records them as the runs finish: both are `null` until the first successful run after this version is installed, and stay `null` if SeAT cannot run that job for the owner. A run SeAT skipped, delayed or that failed changes nothing. SeAT rewrites the assets in place while a run is going on, so pages read then can repeat or miss rows: drop repeats by `item_id`, and read again once `assets_at` moves. The recording hooks Laravel's command bus (`pipeThrough`); another package that replaces the bus pipes would leave the times standing still.
 
 ## Installation
 

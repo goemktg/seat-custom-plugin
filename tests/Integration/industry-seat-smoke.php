@@ -1,6 +1,6 @@
 <?php
 // Boots the real SeAT 5 app with this plugin, builds the database with SeAT's own migrations on a scratch
-// MySQL or MariaDB (it must be empty: the tables are created and filled with made-up rows), and drives the the
+// MySQL or MariaDB (it must be empty: the tables are created and filled with made-up rows), and drives the
 // industry addresses through the HTTP kernel with SeAT's api.request and api.auth middleware in front.
 // With OUT=<dir> it also writes every response the industry planner reads, one file per address and page.
 // Not part of the PHPUnit suite; run it inside the SeAT image (see README).

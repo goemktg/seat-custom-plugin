@@ -162,6 +162,7 @@ class SeatCustomPluginServiceProvider extends AbstractSeatPlugin
 
     /**
      * SeAT keeps no time of an owner's last successful refresh, see IndustryRefreshes.
+     * pipeThrough replaces the bus's pipes rather than adding to them; SeAT sets none of its own.
      */
     private function record_industry_refreshes()
     {
