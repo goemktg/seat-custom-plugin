@@ -1,6 +1,6 @@
 <?php
 // Boots the real SeAT 5 app with this plugin, builds the database with SeAT's own migrations on a scratch
-// MySQL or MariaDB (it must be empty: the tables are created and filled with made-up rows), and drives the two
+// MySQL or MariaDB (it must be empty: the tables are created and filled with made-up rows), and drives the the
 // industry addresses through the HTTP kernel with SeAT's api.request and api.auth middleware in front.
 // With OUT=<dir> it also writes every response the industry planner reads, one file per address and page.
 // Not part of the PHPUnit suite; run it inside the SeAT image (see README).
@@ -71,8 +71,21 @@ $print('character_blueprints', ['character_id' => 101], 701, 46171, -1, -1);
 $print('character_blueprints', ['character_id' => 141], 703, 21012, -1, -1);
 $print('corporation_blueprints', ['corporation_id' => 502], 801, 21012, 3, -1);
 for ($i = 1; $i <= 1001; $i++) $print('corporation_blueprints', ['corporation_id' => 501], 10000 + $i, 46171, -2, $i);
+// assets: a station, a structure with an office folder, a ship inside and an item in that ship
+// staStations comes with the SDE import, not with a migration
+DB::statement('create table staStations (stationID bigint unsigned primary key, stationName varchar(255), solarSystemID int)');
+put('universe_stations', ['station_id' => 60000001, 'name' => 'Alpha Station']);
+put('universe_structures', ['structure_id' => 1030000000001, 'name' => 'Beta Raitaru']);
+$asset = fn ($table, $owner, $item, $type, $quantity, $location, $kind, $flag) => put($table, $owner + ['item_id' => $item, 'type_id' => $type, 'quantity' => $quantity, 'location_id' => $location, 'location_type' => $kind, 'location_flag' => $flag]);
+$asset('character_assets', ['character_id' => 101], 9002, 34, 5, 9001, 'item', 'Cargo');
+$asset('character_assets', ['character_id' => 101], 9001, 587, 1, 60000001, 'station', 'Hangar');
+$asset('character_assets', ['character_id' => 101], 9003, 34, 7, 1039999999999, 'other', 'Hangar');   // a structure SeAT could not read
+$asset('character_assets', ['character_id' => 141], 9004, 34, 1, 60000001, 'station', 'Hangar');
+$asset('corporation_assets', ['corporation_id' => 502], 9101, 27, 1, 1030000000001, 'other', 'OfficeFolder');
+$asset('corporation_assets', ['corporation_id' => 502], 9102, 34, 100, 9101, 'item', 'CorpSAG1');
+for ($i = 1; $i <= 1001; $i++) $asset('corporation_assets', ['corporation_id' => 501], 20000 + $i, 34, $i, 60000001, 'station', 'CorpSAG2');
 DB::statement('set foreign_key_checks = 1');
-$rows = fn () => array_map(fn ($t) => DB::table($t)->count(), ['users', 'refresh_tokens', 'character_roles', 'corporation_roles', 'character_blueprints', 'corporation_blueprints']);
+$rows = fn () => array_map(fn ($t) => DB::table($t)->count(), ['users', 'refresh_tokens', 'character_roles', 'corporation_roles', 'character_blueprints', 'corporation_blueprints', 'character_assets', 'corporation_assets', 'custom_plugin_industry_refreshes']);
 $before = $rows();
 
 $fail = 0;
@@ -89,8 +102,11 @@ $roles = fn ($sub) => "/api/v2/custom-plugin/industry/roles/$sub";
 $prints = fn ($kind, $id) => "/api/v2/custom-plugin/industry/blueprints/$kind/$id";
 $page = fn ($data, $owner, $current, $last, $total) => ['data' => $data, 'meta' => ['owner' => $owner, 'current_page' => $current, 'last_page' => $last, 'total' => $total]];
 $row = fn ($item, $type, $quantity, $runs) => ['item_id' => $item, 'type_id' => $type, 'quantity' => $quantity, 'runs' => $runs];
+$places = fn ($kind, $id) => "/api/v2/custom-plugin/industry/locations/$kind/$id";
+$held = fn ($item, $type, $quantity, $location, $kind, $flag) => ['item_id' => $item, 'type_id' => $type, 'quantity' => $quantity, 'location_id' => $location, 'location_type' => $kind, 'location_flag' => $flag];
+$meta = fn ($owner, $current, $last, $total) => ['owner' => $owner, 'current_page' => $current, 'last_page' => $last, 'total' => $total];
 
-foreach ([$roles(12), $prints('character', 101), $prints('corporation', 501)] as $uri) {
+foreach ([$roles(12), $prints('character', 101), $prints('corporation', 501), $places('character', 101), $places('corporation', 501)] as $uri) {
     check("no token: 401 $uri", send($uri, [])->getStatusCode() === 401);
     check("wrong token: 401 $uri", send($uri, ['X-Token' => 'nope'])->getStatusCode() === 401);
     check("token pinned to another address: 401 $uri", send($uri, ['X-Token' => 'pinned-token'])->getStatusCode() === 401);
@@ -127,14 +143,106 @@ check('second page holds the rest', $two['data'] === [$row(11001, 46171, -2, 100
 $r = send($prints('corporation', 501) . '?page=3'); check('past the end: empty', $is($r, 200, $page([], ['corporation' => 501], 3, 2, 1001)), $show($r));
 foreach (['0', '-1', 'x', '1.5', '9999999'] as $bad) check("page=$bad: 422", send($prints('character', 101) . '?page=' . $bad)->getStatusCode() === 422);
 check('page[]=1: 422', send($prints('character', 101) . '?page[]=1')->getStatusCode() === 422);
+
+$r = send($places('character', 101));
+check('character locations: every asset by item_id, unreadable structure left unnamed', $is($r, 200, ['data' => [
+    $held(9001, 587, 1, 60000001, 'station', 'Hangar'), $held(9002, 34, 5, 9001, 'item', 'Cargo'), $held(9003, 34, 7, 1039999999999, 'other', 'Hangar'),
+], 'meta' => $meta(['character' => 101], 1, 1, 3) + ['name' => 'pilot101', 'assets_at' => null, 'jobs_at' => null, 'locations' => [['id' => 60000001, 'name' => 'Alpha Station']]]]), $show($r));
+$r = send($places('corporation', 502));
+check('corporation locations: office folder and what is in it, structure named', $is($r, 200, ['data' => [
+    $held(9101, 27, 1, 1030000000001, 'other', 'OfficeFolder'), $held(9102, 34, 100, 9101, 'item', 'CorpSAG1'),
+], 'meta' => $meta(['corporation' => 502], 1, 1, 2) + ['name' => 'Corp 502', 'assets_at' => null, 'jobs_at' => null, 'locations' => [['id' => 1030000000001, 'name' => 'Beta Raitaru']]]]), $show($r));
+$r = send($places('character', 999999));
+check('unknown owner: meta all the same', $is($r, 200, ['data' => [], 'meta' => $meta(['character' => 999999], 1, 1, 0) + ['name' => null, 'assets_at' => null, 'jobs_at' => null, 'locations' => []]]), $show($r));
+$one = json_decode(send($places('corporation', 501))->getContent(), true);
+$r = send($places('corporation', 501) . '?page=2');
+check('locations: first page holds 1000 rows and the names', count($one['data']) === 1000 && $one['meta']['last_page'] === 2 && $one['meta']['name'] === 'Corp 501' && count($one['meta']['locations']) === 1);
+check('locations: later pages carry no name or locations', $is($r, 200, ['data' => [$held(21001, 34, 1001, 60000001, 'station', 'CorpSAG2')], 'meta' => $meta(['corporation' => 501], 2, 2, 1001) + ['assets_at' => null, 'jobs_at' => null]]), $show($r));
+$r = send($places('character', 101) . '?page=0'); check('locations page=0: 422', $is($r, 422, ['message' => 'page must be a positive number [E-SCP-IND-001]']), $show($r));
+check('locations: bad owner id and kind: 404', send($places('character', '012'))->getStatusCode() === 404 && send($places('alliance', 1))->getStatusCode() === 404);
 check('nothing was written', $rows() === $before);
 
-// everything the planner asks for user 12, from SeAT's own addresses and the two new ones
+// The refresh times: SeAT's own jobs through the queue's handler and their own middleware, with a made-up ESI
+final class FakeResponse implements Seat\Services\Contracts\EsiResponse {
+    public function __construct(private array $body) {}
+    public function getHeaders(): array { return []; }
+    public function getHeader(string $name): array { return []; }
+    public function getHeaderLine(string $name): string { return ''; }
+    public function hasHeader(string $name): bool { return false; }
+    public function expired(): bool { return false; }
+    public function getPagesCount(): ?int { return 1; }
+    public function getStatusCode(): int { return 200; }
+    public function isFailed(): bool { return false; }
+    public function getBody(): object|array { return $this->body; }
+    public function error(): string { return ''; }
+    public function isFromCache(): bool { return false; }
+}
+final class FakeEsi implements Seat\Services\Contracts\EsiClient {
+    public static bool $down = false;
+    public function getAuthentication(): Seat\Services\Contracts\EsiToken { throw new LogicException(); }
+    public function setAuthentication(Seat\Services\Contracts\EsiToken $authentication): self { return $this; }
+    public function isAuthenticated(): bool { return false; }
+    public function getQueryString(): array { return []; }
+    public function setQueryString(array $query): self { return $this; }
+    public function setCompatibilityDate(string $date): self { return $this; }
+    public function getCompatibilityDate(): string { return ''; }
+    public function getBody(): array { return []; }
+    public function setBody(array $body): self { return $this; }
+    public function invoke(string $method, string $uri, array $uri_data = []): Seat\Services\Contracts\EsiResponse {
+        if (self::$down) throw new RuntimeException('ESI is down');
+        return new FakeResponse([]);
+    }
+    public function page(int $page): self { return $this; }
+    public function getLogger(): Psr\Log\LoggerInterface { return new Psr\Log\NullLogger(); }
+    public function getCache(): Psr\SimpleCache\CacheInterface { return cache()->store(); }
+    public function getValidAccessToken(): string { return 'x'; }
+}
+app()->bind(Seat\Services\Contracts\EsiClient::class, FakeEsi::class);
+$scopes = ['esi-assets.read_assets.v1', 'esi-assets.read_corporation_assets.v1', 'esi-industry.read_character_jobs.v1', 'esi-industry.read_corporation_jobs.v1'];
+DB::table('refresh_tokens')->where('character_id', 102)->update(['scopes' => json_encode($scopes), 'scopes_profile' => 0, 'version' => 2, 'expires_on' => '2099-01-01 00:00:00']);
+$token = fn () => Seat\Eveapi\Models\RefreshToken::find(102);
+$syncs = [
+    'character assets' => fn () => new Seat\Eveapi\Jobs\Assets\Character\Assets($token()),
+    'character jobs' => fn () => new Seat\Eveapi\Jobs\Industry\Character\Jobs($token()),
+    'corporation assets' => fn () => new Seat\Eveapi\Jobs\Assets\Corporation\Assets(502, $token()),
+    'corporation jobs' => fn () => new Seat\Eveapi\Jobs\Industry\Corporation\Jobs(502, $token()),
+];
+$run = function () use ($syncs) {
+    $errors = [];
+    foreach ($syncs as $label => $job) {
+        try { dispatch_sync($job()); } catch (Throwable $e) { $errors[$label] = $e->getMessage(); }
+    }
+    return $errors;
+};
+$times = fn () => DB::table('custom_plugin_industry_refreshes')->count();
+
+// no server status yet: SeAT's middleware drops the job before it runs
+$run(); check('skipped by SeAT middleware: nothing recorded', $times() === 0, (string) $times());
+put('server_statuses', ['players' => 1, 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);
+cache()->forget('eve_db_status');
+FakeEsi::$down = true;
+$errors = $run(); check('failed run: nothing recorded', count($errors) === 4 && $times() === 0, json_encode($errors));
+FakeEsi::$down = false;
+$from = time();
+$errors = $run(); check('the four jobs run', $errors === [], json_encode($errors));
+$one = json_decode(send($places('character', 102))->getContent(), true)['meta'];
+$two = json_decode(send($places('corporation', 502))->getContent(), true)['meta'];
+foreach (['character' => $one, 'corporation' => $two] as $kind => $m) {
+    foreach (['assets_at', 'jobs_at'] as $field) check("$kind $field is when the run started", is_int($m[$field]) && $m[$field] >= $from && $m[$field] <= time(), json_encode($m));
+}
+check('another owner has none', json_decode(send($places('character', 101))->getContent(), true)['meta']['assets_at'] === null);
+DB::table('custom_plugin_industry_refreshes')->update(['refreshed_at' => 1]);
+$run(); check('a later run moves the time on, one row each', $times() === 4 && DB::table('custom_plugin_industry_refreshes')->min('refreshed_at') >= $from);
+FakeEsi::$down = true;
+DB::table('custom_plugin_industry_refreshes')->update(['refreshed_at' => 1]);
+$run(); check('a failed run keeps the last successful time', DB::table('custom_plugin_industry_refreshes')->max('refreshed_at') === 1);
+
+// everything the planner asks for user 12, from SeAT's own addresses and this plugin's
 if (($out = getenv('OUT')) !== false) {
     $paths = ['users/12' => 1, 'custom-plugin/industry/roles/12' => 1];
     foreach (['character' => [101, 102], 'corporation' => [501, 502]] as $kind => $ids) {
         foreach ($ids as $id) {
-            $paths += ["$kind/sheet/$id" => 1, "$kind/assets/$id" => 1, "$kind/industry/$id" => 1, "custom-plugin/industry/blueprints/$kind/$id" => $id === 501 ? 2 : 1];
+            $paths += ["$kind/sheet/$id" => 1, "$kind/assets/$id" => 1, "$kind/industry/$id" => 1, "custom-plugin/industry/blueprints/$kind/$id" => $id === 501 ? 2 : 1, "custom-plugin/industry/locations/$kind/$id" => $id === 501 ? 2 : 1];
         }
     }
     foreach ($paths as $path => $pages) {

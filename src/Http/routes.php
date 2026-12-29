@@ -170,4 +170,7 @@ Route::group([
     Route::get('/industry/blueprints/{kind}/{id}', 'IndustryController@blueprints')
         ->where(['kind' => 'character|corporation', 'id' => '[1-9][0-9]{0,18}'])
         ->name('custom-plugin.api.industry.blueprints');
+    Route::get('/industry/locations/{kind}/{id}', 'IndustryController@locations')
+        ->where(['kind' => 'character|corporation', 'id' => '[1-9][0-9]{0,18}'])
+        ->name('custom-plugin.api.industry.locations');
 });

@@ -25,9 +25,11 @@ use Goemktg\Seat\SeatCustomPlugin\Commands\SyncFollowedDoctrines;
 use Goemktg\Seat\SeatCustomPlugin\Commands\SyncSquadsWithRoles;
 use Goemktg\Seat\SeatCustomPlugin\Services\CorporationAccess;
 use Goemktg\Seat\SeatCustomPlugin\Services\DoctrineSync\DoctrineClient;
+use Goemktg\Seat\SeatCustomPlugin\Services\IndustryRefreshes;
 use Goemktg\Seat\SeatCustomPlugin\Services\OAuth\CacheGrantStore;
 use Goemktg\Seat\SeatCustomPlugin\Support\OAuth\ClientRegistry;
 use Goemktg\Seat\SeatCustomPlugin\Support\OAuth\OAuthServer;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -43,6 +45,8 @@ class SeatCustomPluginServiceProvider extends AbstractSeatPlugin
     public function boot()
     {
         $this->add_commands();
+
+        $this->record_industry_refreshes();
         
         $this->add_routes();
 
@@ -154,6 +158,14 @@ class SeatCustomPluginServiceProvider extends AbstractSeatPlugin
     private function add_migrations()
     {
         $this->loadMigrationsFrom(__DIR__ . '/database/migrations/');
+    }
+
+    /**
+     * SeAT keeps no time of an owner's last successful refresh, see IndustryRefreshes.
+     */
+    private function record_industry_refreshes()
+    {
+        $this->app->make(Dispatcher::class)->pipeThrough([IndustryRefreshes::class]);
     }
 
     /**
